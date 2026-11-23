@@ -728,9 +728,11 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
     {
       title: "Tools",
       items: [
-        { label: "Employee Attendance Tool", to: "/desk/employee-attendance-tool", icon: CalendarCheck },
-        { label: "Shift Assignment Tool", to: "/desk/shift-assignment-tool", icon: CalendarClock },
-        { label: "Leave Control Panel", to: "/desk/leave-control-panel", icon: CalendarPlus2 },
+        { label: "Employee Attendance Tool", to: "/hr/attendance-tool", icon: CalendarCheck },
+        { label: "Shift Assignment Tool", to: "/hr/shift-assignment-tool", icon: CalendarClock },
+        { label: "Shift Schedule Assignment", to: "/hr/shift-assignment-tool?action=schedule", icon: CalendarRange },
+        { label: "Holiday List Assignment Tool", to: "/hr/holiday-list-assignment-tool", icon: CalendarDays },
+        { label: "Leave Control Panel", to: "/hr/leave-control-panel", icon: CalendarPlus2 },
         { label: "Roster", to: "/hr/roster", icon: LayoutGrid },
       ],
     },
@@ -781,8 +783,8 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
     {
       title: "Tools",
       items: [
-        { label: "Bulk Salary Structure Assignment", to: "/desk/bulk-salary-structure-assignment", icon: FileSignature },
-        { label: "Payroll Entry (desk)", to: "/desk/payroll-entry/new", icon: PlayCircle },
+        { label: "Bulk Salary Structure Assignment", to: "/payroll/bulk-salary-structure-assignment", icon: FileSignature },
+        { label: "Payroll Entry", to: "/payroll/entries/new", icon: PlayCircle },
       ],
     },
     {

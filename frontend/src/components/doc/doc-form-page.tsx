@@ -521,7 +521,7 @@ function DocFormPageInner({ config }: { config: DocConfig }) {
                 }
               />
             )}
-            {!isNew && !config.single && canWrite && (!config.submittable || docstatus === 0) && (
+            {!isNew && !config.single && canWrite && (!config.submittable || docstatus !== 1) && (
               <Button variant="danger" onClick={() => setConfirm("delete")} disabled={busyAny}>
                 <Trash2 className="h-4 w-4" /> Delete
               </Button>
@@ -613,8 +613,11 @@ function DocFormPageInner({ config }: { config: DocConfig }) {
         </>
       ) : (
         <>
+          {/* no tab bar (e.g. a new record): the first tab's panels still show — they carry defaults and helpers */}
+          {config.tabPanels?.[tabs[0]?.label ?? "Details"]?.before?.(extraCtx)}
           <FrappeForm sectionRows={config.sectionRows} fields={visibleFields} values={values} errors={errors} readOnly={readOnly} onChange={onChange} />
           {shownSpecs.map(renderSpec)}
+          {config.tabPanels?.[tabs[0]?.label ?? "Details"]?.after?.(extraCtx)}
         </>
       )}
 

@@ -106,7 +106,12 @@ export function ConnectionsPanel({ doctype, name }: { doctype: string; name: str
 
   if (isLoading) return <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="h-40 animate-pulse rounded-xl bg-muted" />)}</div>;
   if (error) return <p className="text-sm text-destructive">Could not load connections.</p>;
-  if (!groups.length) return <Card className="p-8 text-center text-sm text-muted-foreground">No linked document types are defined for {short(doctype)}.</Card>;
+  if (!groups.length) return (
+    <div className="space-y-5">
+      <LinksFrom doctype={doctype} name={name} />
+      <Card className="p-8 text-center text-sm text-muted-foreground">No other records link to this {short(doctype).toLowerCase()} yet.</Card>
+    </div>
+  );
 
   const total = withRows.reduce((a, g) => a + g.count, 0);
   return (

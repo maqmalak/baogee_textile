@@ -12,7 +12,7 @@ moves its out time / working hours forward on each OUT punch. When the shift end
 from datetime import timedelta
 
 import frappe
-from frappe.utils import add_to_date, cint, getdate, now_datetime
+from frappe.utils import add_to_date, cint, flt, getdate, now_datetime
 
 
 def on_checkin(doc, method=None):
@@ -91,6 +91,95 @@ def adopt_provisional(doc, method=None):
 	frappe.db.delete("Attendance", {"name": name})
 	doc.name = name
 	doc.flags.name_set = True
+
+
+# Review tags (2026-11-20, owner's rule): anyone who punched is Present; HR decides Absent / Half Day from these tags.
+TAG_NO_OUT = "Check-out Missing"   # one punch only (no check-out)
+TAG_SHORT = "Half Day"             # check-in and check-out, but under SHORT_HOURS worked
+SHORT_HOURS = 4
+
+
+def review_tags(doc, method=None):
+	"""Attendance on_submit: tag the final (not provisional) attendance for HR review."""
+	if cint(doc.get("mm_provisional")) or cint(doc.get("mm_reviewed")):
+		return
+	try:
+		_tag(doc.name, doc.in_time, doc.out_time, doc.working_hours)
+	except Exception:
+		frappe.log_error(title=f"Attendance review tag failed for {doc.name}")
+
+
+def _tag(name, in_time, out_time, hours):
+	from frappe.desk.doctype.tag.tag import DocTags
+
+	want = None
+	if in_time:
+		want = TAG_NO_OUT if not out_time else (TAG_SHORT if flt(hours) < SHORT_HOURS else None)
+	tags = DocTags("Attendance")
+	have = [t for t in tags.get_tags(name).split(",") if t]
+	for t in (TAG_NO_OUT, TAG_SHORT):
+		if t in have and t != want:
+			tags.remove(name, t)
+	if want and want not in have:
+		tags.add(name, want)
+	return want
+
+
+def apply_present_rule(from_date: str, to_date: str | None = None, dry_run: int = 0):
+	"""Past attendance made from punches (not ATT-OLD, not provisional) that the old thresholds marked Absent / Half
+	Day becomes Present, and every punch-based record gets its review tag."""
+	to_date = to_date or str(now_datetime().date())
+	rows = frappe.db.sql("""select a.name, a.status, a.in_time, a.out_time, a.working_hours from tabAttendance a
+		where a.docstatus = 1 and a.attendance_date between %s and %s and a.name not like 'ATT-OLD-%%'
+			and ifnull(a.mm_provisional, 0) = 0 and ifnull(a.mm_reviewed, 0) = 0
+			and exists (select 1 from `tabEmployee Checkin` c where c.attendance = a.name)""", (from_date, to_date), as_dict=True)
+	changed, tagged = 0, {}
+	for r in rows:
+		if r.status in ("Absent", "Half Day"):
+			changed += 1
+			if not cint(dry_run):
+				frappe.db.set_value("Attendance", r.name, {"status": "Present", "half_day_status": None,
+					"modify_half_day_status": 0}, update_modified=False)
+		if cint(dry_run):
+			want = TAG_NO_OUT if not r.out_time else (TAG_SHORT if flt(r.working_hours) < SHORT_HOURS else None)
+		else:
+			want = _tag(r.name, r.in_time, r.out_time, r.working_hours)
+		if want:
+			tagged[want] = tagged.get(want, 0) + 1
+	if not cint(dry_run):
+		frappe.db.commit()
+	return f"{len(rows)} punch-based records {from_date}..{to_date}: {changed} set Present, tags {tagged}{' (dry run)' if cint(dry_run) else ''}"
+
+
+REVIEW_ACTIONS = {"present": "Present", "half_day": "Half Day", "absent": "Absent"}
+
+
+@frappe.whitelist(methods=["POST"])
+def review(names, action):
+	"""HR's decision on tagged days (Attendance page, review tabs): keep Present, or mark Half Day / Absent. The
+	review tag is removed, the record is flagged mm_reviewed (so apply_present_rule never undoes it) and a comment
+	records who decided."""
+	from frappe.desk.doctype.tag.tag import DocTags
+
+	frappe.only_for(("HR Manager", "HR User", "System Manager"))
+	status = REVIEW_ACTIONS.get(action)
+	if not status:
+		frappe.throw(f"Unknown action {action}")
+	names = frappe.parse_json(names) if isinstance(names, str) else names
+	tags, done = DocTags("Attendance"), 0
+	for name in names or []:
+		a = frappe.db.get_value("Attendance", name, ["name", "docstatus", "status", "mm_provisional"], as_dict=True)
+		if not a or a.docstatus != 1 or cint(a.mm_provisional):
+			continue
+		frappe.db.set_value("Attendance", name, {"status": status, "mm_reviewed": 1,
+			"half_day_status": "Absent" if status == "Half Day" else None, "modify_half_day_status": 0})
+		for t in (TAG_NO_OUT, TAG_SHORT):
+			tags.remove(name, t)
+		frappe.get_doc({"doctype": "Comment", "comment_type": "Info", "reference_doctype": "Attendance",
+			"reference_name": name, "content": f"HR review: {a.status} → {status}"}).insert(ignore_permissions=True)
+		done += 1
+	frappe.db.commit()
+	return {"updated": done, "status": status}
 
 
 def mark_provisional(day: str | None = None):
@@ -203,3 +292,38 @@ def set_machines_alternate():
 	frappe.db.set_single_value("Biometric Sync Settings", "default_log_type_mode", "Alternate IN/OUT")
 	frappe.db.commit()
 	return f"Alternate IN/OUT on {len(names)} machine(s)"
+
+
+def repair_day(day: str | None = None, repeat_seconds: int = 300, dry_run: int = 0):
+	"""Put one day's punches right after the live-capture labelling bug (2026-11-20): drop repeat scans (the same
+	person again within `repeat_seconds`; their Biometric Log is kept and marked Duplicate), relabel the rest
+	IN / OUT by order, then create / refresh the provisional attendance from them."""
+	day = getdate(day)
+	rows = frappe.db.sql("""select name, employee, time, attendance from `tabEmployee Checkin`
+		where time >= %s and time < %s + interval 1 day and employee is not null order by employee, time, name""",
+		(day, day), as_dict=True)
+	drop, last = [], {}
+	for r in rows:
+		prev = last.get(r.employee)
+		if prev and (r.time - prev).total_seconds() < cint(repeat_seconds) and not r.attendance:
+			drop.append(r.name)
+			continue
+		last[r.employee] = r.time
+	if not cint(dry_run):
+		for name in drop:
+			frappe.db.sql("""update `tabBiometric Log` set status = 'Duplicate', employee_checkin = null,
+				error = 'Repeat scan within %s seconds (removed by repair_day)' where employee_checkin = %s""",
+				(cint(repeat_seconds), name))
+			frappe.delete_doc("Employee Checkin", name, ignore_permissions=True, force=True)
+		frappe.db.commit()
+	relabel = relabel_checkins(str(day), str(day), dry_run=dry_run)
+	if cint(dry_run):
+		return f"would drop {len(drop)} repeat scan(s); {relabel}"
+	for name in frappe.get_all("Attendance", {"attendance_date": day, "mm_provisional": 1, "docstatus": 1}, pluck="name"):
+		emp = frappe.db.get_value("Attendance", name, "employee")
+		c = frappe.get_all("Employee Checkin", {"employee": emp, "time": ["between", [day, f"{day} 23:59:59"]], "shift": ["is", "set"]},
+			["name"], order_by="time", limit=1)
+		if c:
+			_refresh(name, frappe.get_doc("Employee Checkin", c[0].name))
+	frappe.db.commit()
+	return f"dropped {len(drop)} repeat scan(s); {relabel}; {mark_provisional(str(day))}"

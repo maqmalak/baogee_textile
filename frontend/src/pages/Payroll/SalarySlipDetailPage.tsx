@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
-  ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ExternalLink, Landmark, Minus, Printer, Trash2, TrendingUp, Users2,
+  ArrowDownRight, ArrowLeft, Ban, ArrowUpRight, Banknote, Building2, CalendarDays, ExternalLink, Landmark, Minus, Printer, Trash2, TrendingUp, Users2,
 } from "lucide-react";
 import { DocActionsMenu } from "@/components/doc/doc-actions-menu";
 import { DocPageTabs } from "@/components/doc/doc-page-tabs";
@@ -18,8 +18,9 @@ import { EmployeePhoto } from "@/components/hr/employee-photo";
 import { useSalarySlip, useSalarySlipDelete } from "@/hooks/usePayroll";
 import { useHrInsights } from "@/hooks/useHrInsights";
 import { notifyDataChanged } from "@/hooks/useRealtime";
-import { humanizeError } from "@/services/frappe";
+import { getCall, humanizeError, postCall } from "@/services/frappe";
 import { formatMoney } from "@/utils/currency";
+import { printSalarySlip } from "@/utils/salary-slip-print";
 import { formatDate } from "@/utils/dates";
 import { asNumber, cn } from "@/utils/cn";
 
@@ -46,6 +47,8 @@ interface Insights {
   attendance: Record<string, number>;
   leave: { leave_type: string; days: number }[];
   pay_lost_to_unpaid_days: number;
+  /** Basic paid as a daily rate: monthly / divisor × paid days (null when the structure uses another formula). */
+  basic_calc: { monthly: number; source: "assignment" | "employee"; divisor: number; per_day: number; days: number; amount: number } | null;
   income_tax: IncomeTax;
   department: { department: string; slips: number; avg_net: number; avg_gross: number; percentile: number | null } | null;
   ytd: { from: string; slips: number; gross: number; deductions: number; net: number };
@@ -99,6 +102,38 @@ function Ledger({ title, rows, currency, tone, total }: { title: string; rows: C
       <div className="mt-1 flex items-baseline justify-between border-t-2 border-border px-1 pt-2">
         <span className="text-sm font-semibold">Total {title.toLowerCase()}</span>
         <span className="text-sm font-bold tabular-nums">{formatMoney(total, currency)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** How Basic was worked out: monthly basic ÷ 30 = daily rate × paid days. */
+function BasicCalc({ c, att, cur }: { c: NonNullable<Insights["basic_calc"]>; att: Record<string, number>; cur?: string }) {
+  // paid days = present (+ half days) + holidays / weekly offs that HRMS pays even when marked absent
+  const present = (att?.Present ?? 0) + (att?.["Work From Home"] ?? 0) + 0.5 * (att?.["Half Day"] ?? 0);
+  const holidays = Math.max(0, +(c.days - present).toFixed(2));
+  const daysHint = `Present ${present}${holidays ? ` + ${holidays} paid holiday${holidays === 1 ? "" : "s"}` : ""}`;
+  const step = (label: string, value: string, hint?: string, strong?: boolean) => (
+    <div className={cn("min-w-0 rounded-lg px-3 py-2", strong ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" : "bg-background/70")}>
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className={cn("tabular-nums", strong ? "text-base font-bold" : "text-sm font-semibold")}>{value}</p>
+      {hint && <p className="truncate text-[10px] text-muted-foreground" title={hint}>{hint}</p>}
+    </div>
+  );
+  const op = (t: string) => <span className="self-center text-lg font-semibold text-muted-foreground">{t}</span>;
+  return (
+    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
+      <p className="mb-2 text-xs font-semibold">Basic pay calculation</p>
+      <div className="flex flex-wrap items-stretch gap-2">
+        {step("Monthly basic", formatMoney(c.monthly, cur), c.source === "employee" ? "from Employee record" : "from salary assignment")}
+        {op("÷")}
+        {step("Days", String(c.divisor), "fixed month")}
+        {op("=")}
+        {step("Per day", formatMoney(c.per_day, cur))}
+        {op("×")}
+        {step("Paid days", String(c.days), daysHint)}
+        {op("=")}
+        {step("Basic pay", formatMoney(c.amount, cur), undefined, true)}
       </div>
     </div>
   );
@@ -203,7 +238,35 @@ export default function SalarySlipDetailPage() {
   const { name } = useParams<{ name: string }>();
   const navigate = useNavigate();
   const { data: doc, mutate } = useSalarySlip(name);
-  const { data: d, error, isLoading } = useHrInsights<Insights>("salary_slip_insights", { name });
+  const { data: d, error, isLoading, mutate: refreshInsights } = useHrInsights<Insights>("salary_slip_insights", { name });
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [jeNote, setJeNote] = useState("");
+  const askCancel = async () => {
+    setJeNote("");
+    setConfirmCancel(true);
+    try {
+      const im = await getCall<{ journal_entries: { name: string }[]; payroll_entry?: string }>("baogee_textile.payroll_actions.slip_impact", { name });
+      if (im?.journal_entries?.length)
+        setJeNote(` The payroll run's journal entry (${im.journal_entries.map((j) => j.name).join(", ")}) is NOT changed — to undo the accounting too, cancel the whole run ${im.payroll_entry}.`);
+    } catch { /* the plain warning still shows */ }
+  };
+  const handleCancel = async () => {
+    if (!name) return;
+    setCancelling(true);
+    try {
+      await postCall("frappe.client.cancel", { doctype: "Salary Slip", name });
+      toast.success("Salary slip cancelled");
+      notifyDataChanged();
+      void mutate();
+      void refreshInsights?.();
+      setConfirmCancel(false);
+    } catch (err) {
+      toast.error(humanizeError(err));
+    } finally {
+      setCancelling(false);
+    }
+  };
   const { deleteDoc, loading: deleteLoading } = useSalarySlipDelete();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -267,18 +330,23 @@ export default function SalarySlipDetailPage() {
           <>
             {doc && <DocActionsMenu doctype="Salary Slip" doc={doc as any} onChanged={() => void mutate()} />}
             <StatusBadge status={s.status} />
-            <Button variant="outline" size="sm" onClick={() => window.open(`/printview?doctype=Salary%20Slip&name=${encodeURIComponent(s.name)}&trigger_print=1`, "_blank")}>
+            <Button variant="outline" size="sm" onClick={() => printSalarySlip(d)} title="Print or save as PDF">
               <Printer className="h-4 w-4" /> Print
             </Button>
             {s.docstatus === 0 && (
-              <>
-                <Button variant="outline" size="sm" onClick={() => window.open(`/desk/salary-slip/${encodeURIComponent(s.name)}`, "_blank")}>
-                  <ExternalLink className="h-4 w-4" /> Edit in ERPNext
-                </Button>
-                <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)} disabled={deleteLoading}>
-                  <Trash2 className="h-4 w-4" /> Delete
-                </Button>
-              </>
+              <Button variant="outline" size="sm" onClick={() => window.open(`/desk/salary-slip/${encodeURIComponent(s.name)}`, "_blank")}>
+                <ExternalLink className="h-4 w-4" /> Edit in ERPNext
+              </Button>
+            )}
+            {s.docstatus === 1 && (
+              <Button variant="destructive" size="sm" onClick={() => void askCancel()} disabled={cancelling}>
+                <Ban className="h-4 w-4" /> Cancel
+              </Button>
+            )}
+            {s.docstatus !== 1 && (
+              <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)} disabled={deleteLoading}>
+                <Trash2 className="h-4 w-4" /> Delete
+              </Button>
             )}
           </>
         }
@@ -326,6 +394,7 @@ export default function SalarySlipDetailPage() {
 
           <div className="space-y-4 px-6 py-4">
             <DaysBar s={s} />
+            {d.basic_calc && <BasicCalc c={d.basic_calc} att={d.attendance} cur={cur} />}
             {d.pay_lost_to_unpaid_days > 0 && (
               <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
                 {formatMoney(d.pay_lost_to_unpaid_days, cur)} less than the full-month amount because of unpaid days.
@@ -465,6 +534,16 @@ export default function SalarySlipDetailPage() {
         </SectionCard>
       </div>
 
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Cancel this salary slip?"
+        description={`The slip is marked Cancelled and no longer counts as paid salary; its additional salary (e.g. advance recovery) can go on a new slip.${jeNote} A cancelled slip can then be deleted, and the employee included in a new run.`}
+        confirmLabel="Cancel slip"
+        destructive
+        loading={cancelling}
+        onConfirm={() => void handleCancel()}
+        onClose={() => !cancelling && setConfirmCancel(false)}
+      />
       <ConfirmDialog
         open={confirmDelete}
         title="Delete this salary slip?"

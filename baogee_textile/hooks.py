@@ -7,6 +7,9 @@ app_license = "mit"
 
 required_apps = ["erpnext", "hrms"]
 
+# HR review of punch-based attendance (Check-out missing / under N hours, hour rules) on the desk tool too
+doctype_js = {"Employee Attendance Tool": "public/js/employee_attendance_tool.js"}
+
 after_install = "baogee_textile.setup.after_install"
 after_migrate = "baogee_textile.setup.after_migrate"
 
@@ -28,7 +31,11 @@ doc_events = {
 	},
 	"Attendance": {
 		"before_insert": "baogee_textile.attendance.adopt_provisional",
+		"on_submit": "baogee_textile.attendance.review_tags",
 	},
+	# PKR, Payroll Payable and a non-group cost centre when left blank (baogee_textile.payroll_setup)
+	**{dt: {"before_validate": "baogee_textile.payroll_setup.payroll_defaults"}
+	   for dt in ("Payroll Entry", "Salary Structure", "Salary Structure Assignment", "Salary Slip", "Employee")},
 }
 
 # Attendance from punches every hour (baogee_textile.attendance)

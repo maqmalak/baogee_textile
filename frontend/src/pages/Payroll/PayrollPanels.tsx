@@ -107,7 +107,7 @@ export function PayrollRunPanel({ ctx }: { ctx: ExtraContext }) {
     run(
       "employees",
       async () => {
-        const filled = await postCallForDoc<Record<string, unknown>>("fill_employee_details", { ...v, doctype: "Payroll Entry", employees: ctx.rows.employees ?? [] });
+        const filled = await postCallForDoc<Record<string, unknown>>("fill_employee_details", { ...v, doctype: "Payroll Entry", employees: ctx.rows.employees ?? [], salary_slip_based_on_timesheet: v.salary_slip_based_on_timesheet ? 1 : 0 });
         await postCall("frappe.client.save", { doc: filled });
       },
       "Employees fetched",

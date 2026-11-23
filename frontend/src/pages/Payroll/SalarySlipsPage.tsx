@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Banknote, CalendarX2, Coins, Landmark, ExternalLink, FileWarning, PlayCircle, TrendingDown, TrendingUp, Users2, Wallet } from "lucide-react";
+import { BarChart3, Banknote, CalendarX2, Coins, Landmark, ExternalLink, FileWarning, PlayCircle, Printer, Rows3, TrendingDown, TrendingUp, Users2, Wallet } from "lucide-react";
+import { CardPager, PageTabs, usePageTab, useListView, ViewToggle } from "@/components/common/view-switch";
+import { getCall } from "@/services/frappe";
+import { printSalarySlip, type SlipPrintData } from "@/utils/salary-slip-print";
 import { PageHeader } from "@/components/common/page-header";
 import { ChartCard } from "@/components/charts/chart-card";
 import { BarChart, ComboChart, DonutChart } from "@/components/charts/charts";
@@ -55,6 +58,65 @@ function Change({ now, before, invert }: { now: number; before: number; invert?:
   );
 }
 
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+const TONE: Record<string, string> = {
+  Draft: "from-amber-500/15 to-amber-500/0 border-amber-500/30",
+  Submitted: "from-emerald-500/15 to-emerald-500/0 border-emerald-500/30",
+  Withheld: "from-rose-500/15 to-rose-500/0 border-rose-500/30",
+  Cancelled: "from-slate-500/15 to-slate-500/0 border-slate-500/30",
+};
+
+/** One payslip as a card: who, period, paid days, gross → net, quick open / print. */
+function SlipCard({ r, onOpen }: { r: Rec; onOpen: () => void }) {
+  const share = r.total_working_days ? asNumber(r.payment_days) / asNumber(r.total_working_days) : 1;
+  const print = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const d = await getCall<SlipPrintData>("baogee_textile.hr_insights.salary_slip_insights", { name: r.name });
+      if (d) printSalarySlip(d);
+    } catch { /* ignore — open the slip to print */ }
+  };
+  return (
+    <button type="button" onClick={onOpen}
+      className={cn("group relative flex flex-col overflow-hidden rounded-2xl border bg-card text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg", TONE[r.status]?.split(" ").pop() ?? "border-border")}>
+      <div className={cn("absolute inset-x-0 top-0 h-20 bg-gradient-to-b", TONE[r.status] ?? "from-primary/10 to-transparent")} />
+      <div className="relative flex items-start gap-3 p-4 pb-3">
+        {r.image ? <EmployeePhoto name={r.employee_name || r.employee} src={r.image} size="md" editable={false} className="ring-2 ring-background" />
+          : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-semibold text-primary ring-2 ring-background">{initials(r.employee_name || r.employee)}</span>}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{r.employee_name || r.employee}</p>
+          <p className="truncate text-[11px] text-muted-foreground">{r.employee} · {r.designation || "—"}</p>
+          <p className="truncate text-[11px] text-muted-foreground">{strip(r.department)}</p>
+        </div>
+        <StatusBadge status={r.status} />
+      </div>
+      <div className="relative mx-4 rounded-xl bg-muted/40 px-3 py-2.5">
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Net pay</p>
+        <p className="text-xl font-bold tabular-nums">{formatMoney(r.net_pay, r.currency)}</p>
+        <p className="text-[11px] text-muted-foreground tabular-nums">
+          Gross {formatMoney(r.gross_pay, r.currency, { compact: true })}{asNumber(r.total_deduction) ? <> · <span className="text-rose-600">− {formatMoney(r.total_deduction, r.currency, { compact: true })}</span></> : null}
+        </p>
+      </div>
+      <div className="relative space-y-1.5 px-4 py-3">
+        <div className="flex justify-between text-[11px] text-muted-foreground">
+          <span>{formatDate(r.start_date, { day: "numeric", month: "short" })} – {formatDate(r.end_date, { day: "numeric", month: "short", year: "numeric" })}</span>
+          <span className="tabular-nums"><b className="text-foreground">{asNumber(r.payment_days)}</b> / {asNumber(r.total_working_days)} days</span>
+        </div>
+        <span className="block h-1.5 overflow-hidden rounded-full bg-muted">
+          <span className={cn("block h-full rounded-full", share >= 0.9 ? "bg-emerald-500" : share >= 0.7 ? "bg-amber-500" : "bg-rose-500")} style={{ width: `${share * 100}%` }} />
+        </span>
+      </div>
+      <div className="relative mt-auto flex items-center justify-between border-t border-border/60 px-4 py-2 text-xs">
+        <span className="truncate text-muted-foreground">{r.payroll_entry || "No payroll run"}</span>
+        <span role="button" tabIndex={0} onClick={print} onKeyDown={(e) => e.key === "Enter" && void print(e as any)}
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-primary opacity-80 hover:bg-primary/10 hover:opacity-100">
+          <Printer className="h-3.5 w-3.5" /> Print
+        </span>
+      </div>
+    </button>
+  );
+}
+
 export default function SalarySlipsPage() {
   const { company, companyCurrency } = useCompanyContext();
   const currency = companyCurrency ?? "PKR";
@@ -69,6 +131,12 @@ export default function SalarySlipsPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "net_pay", dir: "desc" });
+  const PAGE_TABS = [
+    { value: "insights", label: "Insights", icon: <BarChart3 className="h-4 w-4" /> },
+    { value: "slips", label: "Slips", icon: <Rows3 className="h-4 w-4" /> },
+  ];
+  const [tab, setTab] = usePageTab(PAGE_TABS, params.get("payroll_entry") || params.get("employee") ? "slips" : "insights");
+  const [view, setView] = useListView("salary-slips");
 
   // Open on the latest payroll month that has slips (not necessarily this calendar month).
   const { data: latest } = useDocList("Salary Slip", {
@@ -170,6 +238,11 @@ export default function SalarySlipsPage() {
       />
 
       <HrFilterBar period={period} dims={dims} company={company} />
+
+      <PageTabs tabs={PAGE_TABS.map((x) => x.value === "slips" ? { ...x, badge: (recs?.total ?? 0).toLocaleString() } : x)} value={tab} onChange={setTab}
+        right={tab === "slips" ? <ViewToggle value={view} onChange={setView} /> : undefined} />
+
+      {tab === "insights" && (<>
 
       {/* Hero */}
       <Card className="relative overflow-hidden">
@@ -273,6 +346,9 @@ export default function SalarySlipsPage() {
         </div>
       </SectionCard>
 
+      </>)}
+
+      {tab === "slips" && (
       <Card className="p-0">
         <div className="flex flex-wrap gap-1 border-b border-border px-3 pt-3">
           {tabs.map((x) => (
@@ -288,6 +364,24 @@ export default function SalarySlipsPage() {
           ))}
         </div>
         <div className="p-3">
+          {view === "cards" ? (
+            <div className="space-y-3">
+              <div className="relative">
+                <input value={dims.search} onChange={(e) => dims.setSearch(e.target.value)} placeholder="Search employee…"
+                  className="h-9 w-full max-w-sm rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" />
+              </div>
+              {isLoading && !recs ? (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-60 animate-pulse rounded-2xl bg-muted" />)}</div>
+              ) : (recs?.rows ?? []).length ? (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                  {(recs?.rows ?? []).map((r) => <SlipCard key={r.name} r={r} onOpen={() => navigate(`/payroll/salary-slips/${encodeURIComponent(r.name)}`)} />)}
+                </div>
+              ) : (
+                <p className="py-16 text-center text-sm text-muted-foreground">No salary slips match this period and these filters.</p>
+              )}
+              <CardPager page={page} pageSize={pageSize} total={recs?.total ?? 0} onPage={setPage} />
+            </div>
+          ) : (
           <FrappeDataTable
             columns={columns}
             rows={recs?.rows ?? []}
@@ -324,8 +418,10 @@ export default function SalarySlipsPage() {
               onSortChange: setSort,
             }}
           />
+          )}
         </div>
       </Card>
+      )}
     </div>
   );
 }

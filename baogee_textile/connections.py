@@ -228,7 +228,42 @@ def _crm_deal_groups(name):
 	]
 
 
-SPECS = {"CRM Lead": _crm_lead_groups, "CRM Deal": _crm_deal_groups, "Payment Entry": _pe_groups, "LC Proforma": _lc_groups, "Production Plan": _plan_groups, "BOM": _bom_groups, "Work Order": _wo_groups, "Job Card": _jc_groups, "Workstation": _ws_groups,
+def _slip_groups(name):
+	"""Salary Slip: the records behind it — employee, assignment, payroll run, the period's attendance / leave /
+	additional salary, advances being recovered, payments, and the employee's other slips."""
+	emp = "(select employee from `tabSalary Slip` where name = %(n)s)"
+	start = "(select start_date from `tabSalary Slip` where name = %(n)s)"
+	end = "(select end_date from `tabSalary Slip` where name = %(n)s)"
+	return [
+		(_("Employee"), "Employee", f"""select name, status, date_of_joining date, concat(employee_name, ' · ', ifnull(department, '')) detail
+			from `tabEmployee` where name = {emp}""", {}),
+		(_("Employee"), "Salary Structure Assignment", f"""select name, salary_structure status, from_date date,
+			concat('Base ', format(base, 0)) detail from `tabSalary Structure Assignment`
+			where employee = {emp} and docstatus = 1 and from_date <= {end} order by from_date desc limit 1""", {}),
+		(_("Payroll"), "Payroll Entry", """select name, status, posting_date date, concat(start_date, ' → ', end_date) detail from `tabPayroll Entry`
+			where name = (select payroll_entry from `tabSalary Slip` where name = %(n)s)""", {}),
+		(_("Payroll"), "Additional Salary", f"""select name, if(docstatus = 1, 'Submitted', 'Draft') status, payroll_date date,
+			concat(salary_component, ' · ', format(amount, 0)) detail from `tabAdditional Salary`
+			where employee = {emp} and docstatus < 2 and payroll_date between {start} and {end} order by payroll_date""", {}),
+		(_("Payroll"), "Employee Advance", f"""select name, status, posting_date date, concat(purpose, ' · ', format(advance_amount, 0)) detail
+			from `tabEmployee Advance` where employee = {emp} and docstatus = 1 and status not in ('Claimed', 'Returned', 'Cancelled')
+			order by posting_date desc""", {}),
+		(_("Payroll"), "Salary Slip", f"""select name, status, start_date date, concat(start_date, ' → ', end_date, ' · net ', format(net_pay, 0)) detail
+			from `tabSalary Slip` where employee = {emp} and name != %(n)s and docstatus < 2 order by start_date desc""", {}),
+		(_("Attendance"), "Attendance", f"""select name, status, attendance_date date, ifnull(shift, '') detail from `tabAttendance`
+			where employee = {emp} and docstatus = 1 and attendance_date between {start} and {end} order by attendance_date""", {}),
+		(_("Attendance"), "Leave Application", f"""select name, status, from_date date, concat(leave_type, ' · ', total_leave_days, ' d') detail
+			from `tabLeave Application` where employee = {emp} and docstatus < 2 and from_date <= {end} and to_date >= {start}
+			order by from_date""", {}),
+		(_("Accounts"), "Journal Entry", """select distinct p.name, if(p.docstatus = 1, 'Submitted', 'Draft') status, p.posting_date date, p.title detail
+			from `tabJournal Entry` p join `tabJournal Entry Account` c on c.parent = p.name
+			where p.docstatus < 2 and ((c.reference_type = 'Salary Slip' and c.reference_name = %(n)s)
+				or (c.reference_type = 'Payroll Entry' and c.reference_name = (select payroll_entry from `tabSalary Slip` where name = %(n)s)))
+			order by p.posting_date desc""", {}),
+	]
+
+
+SPECS = {"Salary Slip": _slip_groups, "CRM Lead": _crm_lead_groups, "CRM Deal": _crm_deal_groups, "Payment Entry": _pe_groups, "LC Proforma": _lc_groups, "Production Plan": _plan_groups, "BOM": _bom_groups, "Work Order": _wo_groups, "Job Card": _jc_groups, "Workstation": _ws_groups,
          "Routing": _routing_groups, "Operation": _operation_groups, "Workstation Type": _ws_type_groups, "Downtime Entry": _downtime_groups}
 
 
@@ -278,8 +313,74 @@ def _generic_groups(doctype, name):
 	return groups
 
 
+SKIP_MODULES = ("Core", "Desk", "Email", "Custom", "Website", "Integrations", "Automation", "Printing", "Social", "Workflow")
+MAX_REVERSE = 20
+
+
+def _group_label(dt):
+	return _(frappe.get_cached_value("DocType", dt, "module") or "Related")
+
+
+def _select_for(dt):
+	m = frappe.get_meta(dt)
+	status = "p.status" if m.has_field("status") else "case p.docstatus when 0 then 'Draft' when 1 then 'Submitted' else 'Cancelled' end"
+	date = next((f for f in DATE_FIELDS if m.has_field(f)), "creation")
+	title = next((f for f in TITLE_FIELDS if m.has_field(f)), None)
+	select = f"select distinct p.name, {status} status, date(p.`{date}`) date, {f'p.`{title}`' if title else 'null'} detail from `tab{dt}` p"
+	return select, ("and p.docstatus < 2" if m.is_submittable else "")
+
+
+def _reverse_groups(doctype, name, have=()):
+	"""Forms with no desk "Connections" definition (Salary Slip …): every DocType holding a Link to this one — on the
+	record itself or on one of its child rows — plus payments / journals that reference it, where rows exist."""
+	links = frappe.db.sql("""select parent, fieldname from `tabDocField` where fieldtype = 'Link' and options = %(dt)s
+		union select dt, fieldname from `tabCustom Field` where fieldtype = 'Link' and options = %(dt)s""", {"dt": doctype})
+	by_dt = {}
+	for dt, field in links:
+		by_dt.setdefault(dt, []).append(field)
+	groups, seen = [], set(have) | {doctype}
+	for dt, fields in by_dt.items():
+		if dt in seen:
+			continue
+		meta = frappe.get_meta(dt)
+		if meta.issingle or meta.module in SKIP_MODULES:
+			continue
+		if meta.istable:  # child row → its parent records
+			for parent_dt, table_field in frappe.db.sql("""select parent, fieldname from `tabDocField` where fieldtype in ('Table', 'Table MultiSelect')
+					and options = %s""", dt):
+				pm = frappe.get_meta(parent_dt)
+				if parent_dt in seen or pm.issingle or pm.module in SKIP_MODULES:
+					continue
+				cond = " or ".join(f"c.`{f}` = %(n)s" for f in fields)
+				if not frappe.db.sql(f"select 1 from `tab{dt}` c where c.parenttype = %(pdt)s and ({cond}) limit 1", {"pdt": parent_dt, "n": name}):
+					continue
+				select, ds = _select_for(parent_dt)
+				groups.append((_group_label(parent_dt), parent_dt, f"{select} join `tab{dt}` c on c.parent = p.name and c.parenttype = %(pdt)s "
+					f"where ({cond}) {ds} order by date desc", {"pdt": parent_dt}))
+				seen.add(parent_dt)
+			continue
+		cond = " or ".join(f"p.`{f}` = %(n)s" for f in fields)
+		if not frappe.db.sql(f"select 1 from `tab{dt}` p where {cond} limit 1", {"n": name}):
+			continue
+		select, ds = _select_for(dt)
+		groups.append((_group_label(dt), dt, f"{select} where ({cond}) {ds} order by date desc",
+			{"_field": fields[0] if len(fields) == 1 else None}))
+		seen.add(dt)
+	for parent_dt, child, dt_col, name_col in (("Payment Entry", "Payment Entry Reference", "reference_doctype", "reference_name"),
+			("Journal Entry", "Journal Entry Account", "reference_type", "reference_name")):
+		if parent_dt in seen or not frappe.db.sql(f"select 1 from `tab{child}` where `{dt_col}` = %s and `{name_col}` = %s limit 1", (doctype, name)):
+			continue
+		select, ds = _select_for(parent_dt)
+		groups.append((_("Accounts"), parent_dt, f"{select} join `tab{child}` c on c.parent = p.name where c.`{dt_col}` = %(rdt)s "
+			f"and c.`{name_col}` = %(n)s {ds} order by date desc", {"rdt": doctype}))
+	return groups[:MAX_REVERSE]
+
+
 def _groups_for(doctype, name):
-	return SPECS[doctype](name) if doctype in SPECS else _generic_groups(doctype, name)
+	if doctype in SPECS:
+		return SPECS[doctype](name)
+	groups = _generic_groups(doctype, name)
+	return groups or _reverse_groups(doctype, name)
 
 
 @frappe.whitelist()

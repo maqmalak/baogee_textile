@@ -38,7 +38,7 @@ def _build_custom_fields():
     add("Employee Advance", "mm_monthly_installment", "Monthly Instalment", "Currency", "currency", "mm_installment_months",
         depends_on="mm_is_loan", read_only=1)
     add("Employee Advance", "mm_first_deduction", "First Deduction Month", "Date", None, "mm_monthly_installment",
-        depends_on="mm_is_loan", description="Payroll month the first instalment is deducted in (default: next month).")
+        depends_on="", allow_on_submit=1, description="Payroll month the advance (or a loan's first instalment) is deducted in: this month or next (default).")
     add("Employee Advance", "mm_loan_column", None, "Column Break", None, "mm_first_deduction")
     add("Employee Advance", "mm_guarantor", "Guarantor", "Link", "Employee", "mm_loan_column", depends_on="mm_is_loan")
     add("Employee Advance", "mm_guarantor_name", "Guarantor Name", "Data", None, "mm_guarantor", depends_on="mm_is_loan",
@@ -72,6 +72,12 @@ def _build_custom_fields():
     add("Attendance", "mm_provisional", "Provisional (from first check-in)", "Check", None, "early_exit", default="0",
         read_only=1, no_copy=1, in_standard_filter=1,
         description="Marked Present at the employee's first punch; replaced by the final attendance when the shift ends.")
+    add("Employee Attendance Tool", "mm_review_section", "Review Punches (HR)", "Section Break", None, "marked_attendance_html",
+        collapsible=1, collapsible_depends_on="")   # open by default, a close is remembered (desk script)
+    add("Employee Attendance Tool", "mm_review_html", "Review Punches", "HTML", None, "mm_review_section")
+    add("Attendance", "mm_reviewed", "Reviewed by HR", "Check", None, "mm_provisional", default="0",
+        read_only=1, no_copy=1, in_standard_filter=1,
+        description="HR reviewed this day (Check-out Missing / Half Day tag) and set its status on the Attendance page.")
 
     # ---------------------------------------------------------- Branch: what kind of site it is (icon on the Branches page / map)
     add("Branch", "mm_branch_type", "Branch Type", "Select", "\nHead Office\nFactory\nWarehouse\nShop / Outlet\nOffice",

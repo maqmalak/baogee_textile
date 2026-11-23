@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FrappeForm } from "@/components/forms/frappe-form";
 import type { FormFieldMeta } from "@/components/forms/field-primitives";
 import { FormHero, HeroChip, Panel } from "@/components/hr/form-kit";
-import { getLinkedValues, useDocMutations, useDocument, type Doc } from "@/hooks/useDoc";
+import { getLinkedValues, useDocList, useDocMutations, useDocument, type Doc } from "@/hooks/useDoc";
 import { useCompanyContext } from "@/hooks/useCompanyContext";
 import { notifyDataChanged } from "@/hooks/useRealtime";
 import { humanizeError, postCall } from "@/services/frappe";
@@ -76,7 +76,7 @@ function buildRows(v: Doc, sch?: Schedule): Row[] {
     per = Math.round((amount / months) * 100) / 100;
     start = v.mm_first_deduction || firstOfNextMonth(v.posting_date || todayISO());
   } else {
-    months = 1; per = amount; start = firstOfNextMonth(v.posting_date || todayISO());
+    months = 1; per = amount; start = v.mm_first_deduction || firstOfNextMonth(v.posting_date || todayISO());
   }
   let balance = amount;
   return Array.from({ length: months }, (_, i) => {
@@ -124,7 +124,7 @@ function TypeTile({ active, onClick, icon: Icon, title, hint, tone, disabled }: 
   );
 }
 
-function Stepper({ steps }: { steps: { label: string; done: boolean; hint?: string }[] }) {
+export function Stepper({ steps }: { steps: { label: string; done: boolean; hint?: string }[] }) {
   const current = steps.findIndex((s) => !s.done);
   return (
     <ol className="surface flex flex-wrap items-center gap-y-3 rounded-2xl px-5 py-4">
@@ -145,7 +145,7 @@ function Stepper({ steps }: { steps: { label: string; done: boolean; hint?: stri
   );
 }
 
-function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: string }) {
+export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: string }) {
   return (
     <div className="surface-inset rounded-xl p-3">
       <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
@@ -180,7 +180,8 @@ export default function EmployeeAdvanceFormPage() {
 
   useEffect(() => {
     if (isNew) {
-      const v: Doc = { company, posting_date: todayISO(), currency: "PKR", exchange_rate: 1, mode_of_payment: "Cash", mm_is_loan: 0 };
+      const v: Doc = { company, posting_date: todayISO(), currency: "PKR", exchange_rate: 1, mode_of_payment: "Cash", mm_is_loan: search.get("loan") === "1" ? 1 : 0,
+        mm_first_deduction: firstOfNextMonth(todayISO()) };
       setValues(v);
       if (presetEmployee) {
         v.employee = presetEmployee;
@@ -274,6 +275,21 @@ export default function EmployeeAdvanceFormPage() {
     const w = (r as { message?: { warning?: string } })?.message?.warning ?? (r as { warning?: string })?.warning;
     if (w) toast(w, { icon: "⚠️", duration: 8000 });
   }, isLoan ? "Loan paid out — instalments set up" : "Advance paid out");
+  // Deduct this month or next: editable on a draft, and on an approved advance until its recovery is set up
+  const thisMonth = `${todayISO().slice(0, 7)}-01`;
+  const nextMonth = firstOfNextMonth(todayISO());
+  const deductFrom = String(values.mm_first_deduction || nextMonth).slice(0, 7) + "-01";
+  const { data: slipsThisMonth } = useDocList("Salary Slip", {
+    fields: ["name", "docstatus"], filters: [["employee", "=", String(values.employee ?? "")], ["start_date", ">=", thisMonth], ["start_date", "<", nextMonth], ["docstatus", "<", 2]],
+    limit: 5, enabled: Boolean(values.employee),
+  });
+  const slipDone = (slipsThisMonth ?? []).some((x) => n(x.docstatus) === 1);
+  const pickMonth = async (iso: string) => {
+    if (iso === deductFrom) return;
+    if (docstatus === 0) { set("mm_first_deduction", iso); return; }
+    await run("month", () => postCall("frappe.client.set_value", { doctype: "Employee Advance", name, fieldname: "mm_first_deduction", value: iso }),
+      `Will be deducted from ${monthLabel(iso)} salary`);
+  };
   const setupRecovery = () => run("recover", () => postCall("baogee_textile.loans.recover_from_salary", { advance: name }),
     isLoan ? "Instalments set up — they will be deducted from salary" : "Recovery added to the next salary");
 
@@ -359,6 +375,24 @@ export default function EmployeeAdvanceFormPage() {
               <div className="rounded-xl bg-white/15 p-2.5"><p className="text-white/75">First deduction</p><p className="font-semibold">{rows[0] ? monthLabel(rows[0].month) : "—"}</p></div>
               <div className="rounded-xl bg-white/15 p-2.5"><p className="text-white/75">Last deduction</p><p className="font-semibold">{rows.length ? monthLabel(rows[rows.length - 1].month) : "—"}</p></div>
             </div>
+            {(editable || (docstatus === 1 && !hasRecovery)) && (
+              <div className="mt-4">
+                <p className="mb-1.5 text-xs font-medium text-white/80">{isLoan ? "First instalment from" : "Deduct from"}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[{ iso: thisMonth, label: "This month" }, { iso: nextMonth, label: "Next month" }].map((o) => (
+                    <button key={o.iso} type="button" disabled={busy === "month"} onClick={() => void pickMonth(o.iso)}
+                      className={cn("rounded-xl px-3 py-2 text-start text-sm font-semibold transition",
+                        deductFrom === o.iso ? "bg-white text-orange-700 shadow-md dark:text-orange-700" : "bg-white/15 text-white hover:bg-white/25")}>
+                      <span className="block">{o.label}</span>
+                      <span className={cn("block text-xs font-normal", deductFrom === o.iso ? "text-orange-600/80" : "text-white/75")}>{monthLabel(o.iso)} salary</span>
+                    </button>
+                  ))}
+                </div>
+                {deductFrom === thisMonth && slipDone && (
+                  <p className="mt-2 rounded-lg bg-black/25 px-2.5 py-1.5 text-xs">This month's salary slip is already submitted — the deduction would be missed. Choose next month.</p>
+                )}
+              </div>
+            )}
           </section>
 
           {!isNew && (
@@ -465,7 +499,7 @@ export default function EmployeeAdvanceFormPage() {
           )}
           {docstatus === 1 && paid > 0 && !hasRecovery && (
             <Button variant="create" onClick={() => void setupRecovery()} loading={busy === "recover"}>
-              <CalendarRange className="h-4 w-4" /> {isLoan ? "Set up instalments" : "Recover from next salary"}
+              <CalendarRange className="h-4 w-4" /> {isLoan ? "Set up instalments" : `Recover from ${monthLabel(deductFrom)} salary`}
             </Button>
           )}
           {docstatus === 1 && <Link to="/hr/loans" className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:bg-muted"><HandCoins className="h-4 w-4" /> Loan ledger</Link>}

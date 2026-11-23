@@ -246,7 +246,7 @@ export default function PayrollHomePage() {
         <SectionCard
           title="Not on payroll"
           description="Active employees with no submitted salary structure assignment — they will be skipped by a payroll run"
-          actions={notCovered.length ? <Link to="/payroll/salary-structure-assignments" className="text-xs font-medium text-primary hover:underline">Assign</Link> : undefined}
+          actions={notCovered.length ? <Link to="/payroll/bulk-salary-structure-assignment" className="text-xs font-medium text-primary hover:underline">Assign in bulk</Link> : undefined}
         >
           <ul className="max-h-72 divide-y divide-border overflow-y-auto">
             {notCovered.slice(0, 50).map((e) => (

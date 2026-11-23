@@ -1,5 +1,7 @@
 import { useMemo } from "react";
-import { FileSignature } from "lucide-react";
+import { Link } from "react-router-dom";
+import { FileSignature, UsersRound } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { CrmManagementPage, type CrmManagementConfig } from "@/components/crm/CrmManagementPage";
 import type { ColumnDef } from "@/components/tables/data-table";
 import { formatMoney } from "@/utils/currency";
@@ -56,6 +58,7 @@ export default function SalaryStructureAssignmentsPage() {
       emptyTitle: "No salary structure assignments",
       emptyDescription: "Assign a salary structure to an employee to see it here",
       newLabel: "New Assignment",
+      headerExtra: <Link to="/payroll/bulk-salary-structure-assignment"><Button variant="outline" size="sm"><UsersRound className="h-4 w-4" /> Assign in bulk</Button></Link>,
     }),
     [company, employee],
   );

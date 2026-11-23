@@ -11,6 +11,8 @@ import { endOfMonthISO, formatDate, startOfMonthISO, todayISO } from "@/utils/da
 import { formatMoney } from "@/utils/currency";
 import { asNumber } from "@/utils/cn";
 import { PayrollEntryDefaults, PayrollRunPanel } from "./PayrollPanels";
+import { PayrollEmployeesPanel } from "./PayrollEmployeesPanel";
+import { PayrollRunActions } from "./PayrollRunActions";
 import { PayrollRunInsights } from "./PayrollRunInsights";
 
 /** Older entries never got a `status` — derive it from docstatus. */
@@ -51,6 +53,8 @@ const PAYROLL_EMPLOYEES: ChildTableSpec = {
   label: "Employees",
   description: "Filled by “Get employees” in the payroll run below.",
   doctype: "Payroll Employee Detail",
+  // shown (with tick boxes, search, re-fetch) by PayrollEmployeesPanel; rows are still saved from here
+  showIf: () => false,
   columns: [link("employee", "Employee", "Employee"), ro(data("employee_name", "Name")), ro(link("department", "Department", "Department")), ro(data("designation", "Designation")), check("is_salary_withheld", "Withheld")],
   readOnly: true,
   wide: true,
@@ -119,6 +123,9 @@ export const PAYROLL_ENTRY_CONFIG: DocConfig = {
     start_date: startOfMonthISO(),
     end_date: endOfMonthISO(),
     exchange_rate: 1,
+    // HRMS matches salary structures on this flag — left empty it matches none and "Get employees" finds nobody
+    salary_slip_based_on_timesheet: 0,
+    validate_attendance: 0,
   }),
   linkEffects: {
     start_date: (v, values) => endDateFor(v, values.payroll_frequency),
@@ -146,6 +153,12 @@ export const PAYROLL_ENTRY_CONFIG: DocConfig = {
             {ctx.docstatus === 1 && ctx.name && <PayrollRunInsights name={ctx.name} />}
           </>
         ),
+      after: (ctx) => (
+        <>
+          <PayrollEmployeesPanel ctx={ctx} />
+          {!ctx.isNew && ctx.name && <PayrollRunActions ctx={ctx} />}
+        </>
+      ),
     },
   },
   omitOnSave: ["number_of_employees", "status", "salary_slips_created", "salary_slips_submitted"],

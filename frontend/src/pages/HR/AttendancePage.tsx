@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
-  CalendarCheck, CalendarClock, Clock3, ExternalLink, Hourglass, LogIn, LogOut, Percent, Plus, Timer, UserCheck, UserX, Users2,
+  BarChart3, CalendarCheck, CalendarClock, List, Clock3, ExternalLink, Hourglass, LogIn, LogOut, Percent, Plus, Timer, UserCheck, UserX, Users2,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { ChartCard } from "@/components/charts/chart-card";
@@ -16,16 +16,19 @@ import type { FormFieldMeta } from "@/components/forms/field-primitives";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmployeePhoto } from "@/components/hr/employee-photo";
 import { HrFilterBar, NameSelect, usePeriod, useHrDimensions, type Period } from "@/components/hr/period-filter";
 import { Select } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useHrInsights, useDebounced } from "@/hooks/useHrInsights";
 import { useDocMutations } from "@/hooks/useDoc";
 import { useCompanyContext } from "@/hooks/useCompanyContext";
 import { useEmployeeQueryFilter } from "@/hooks/useEmployeeQueryFilter";
 import { notifyDataChanged } from "@/hooks/useRealtime";
-import { humanizeError } from "@/services/frappe";
+import { humanizeError, postCall } from "@/services/frappe";
 import { formatDate, todayISO } from "@/utils/dates";
 import { cn } from "@/utils/cn";
 
@@ -62,6 +65,8 @@ interface Overview {
   daily: DayRow[];
   /** Weekly off (Friday) and public holidays of the period — no attendance record exists for them. */
   holidays?: Holiday[];
+  /** Days tagged for HR review: {"Check-out Missing": n, "Half Day": n}. */
+  review?: Record<string, number>;
   /** Employees checked in on a day with no Attendance yet (HRMS marks it after the shift): {date: count}. */
   pending?: Record<string, number>;
   by_department: { department: string; total: number; present: number; absent: number; on_leave: number; late: number }[];
@@ -75,7 +80,31 @@ interface Rec {
   is_holiday?: number; holiday?: string; is_pending?: number; punches?: number; now_in?: boolean;
   late_checkin?: number; early_checkout?: number; early_checkin?: number; late_by?: number | null; early_by?: number | null; overtime_hours?: number;
   shift_start?: string | null; shift_end?: string | null;
+  /** Frappe tags (",Check-out Missing") and whether HR has reviewed the day. */
+  tags?: string | null; reviewed?: number;
 }
+
+/** Review tags set when attendance is marked from punches (baogee_textile.attendance): anyone who punched is
+ * Present, HR decides here whether the day should be Half Day or Absent. */
+export const reviewTags = (h: number) => [
+  { tag: "Check-out Missing", label: "Check-out missing", hint: "Only one punch: no check-out recorded." },
+  { tag: "Half Day", label: `Under ${h} hours`, hint: `Checked in and out, but worked under ${h} hours.` },
+];
+const SHORT_KEY = "baogee.attendance.shortHours";
+function savedShortHours() {
+  try {
+    const v = Number(localStorage.getItem(SHORT_KEY));
+    return v > 0 && v <= 24 ? v : 4;
+  } catch {
+    return 4;
+  }
+}
+const tagsOf = (r: Rec) => (r.tags || "").split(",").filter(Boolean);
+const REVIEW_ACTIONS = [
+  { action: "present", label: "Keep Present", tone: "emerald" },
+  { action: "half_day", label: "Mark Half Day", tone: "amber" },
+  { action: "absent", label: "Mark Absent", tone: "rose" },
+] as const;
 
 const STATUSES = ["Present", "Absent", "On Leave", "Half Day", "Work From Home"];
 const strip = (d?: string) => (d ? d.replace(/ - [A-Z0-9]{2,6}$/, "").replace(/\s{2,}/g, " ") : "Not set");
@@ -380,6 +409,73 @@ const MARK_FIELDS: FormFieldMeta[] = [
   { fieldname: "early_exit", label: "Early Exit", fieldtype: "Check" },
 ];
 
+const RULES_KEY = "baogee.attendance.hourRules";
+const hoursOk = (v: string) => { const n = Number(v); return v !== "" && n >= 0 && n <= 24; };
+
+/** HR's hour rules for the days with a check-in and a check-out not reviewed yet: under A hours → Absent, under H
+ * hours → Half Day, the rest stay Present. Shows how many days each rule hits before applying. */
+export function HourRules({ filters, periodLabel, onDone }: { filters: Record<string, unknown>; periodLabel: string; onDone: () => void }) {
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(RULES_KEY) || "null"); } catch { return null; } })();
+  const [absentH, setAbsentH] = useState<string>(String(saved?.absent ?? 2));
+  const [halfH, setHalfH] = useState<string>(String(saved?.half ?? 4));
+  const a = useDebounced(absentH), h = useDebounced(halfH);
+  const valid = hoursOk(a) && hoursOk(h) && Number(a) <= Number(h);
+  const [preview, setPreview] = useState<{ absent: number; half_day: number } | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
+  const key = JSON.stringify({ ...filters, a, h, tick });
+  useEffect(() => {
+    if (!valid) { setPreview(null); return; }
+    try { localStorage.setItem(RULES_KEY, JSON.stringify({ absent: Number(a), half: Number(h) })); } catch { /* private mode */ }
+    let live = true;
+    postCall<{ absent: number; half_day: number }>("baogee_textile.hr_insights.review_rules", { ...filters, absent_hours: a, half_day_hours: h, dry_run: 1 })
+      .then((r) => live && setPreview(r)).catch(() => live && setPreview(null));
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const r = await postCall<{ absent: number; half_day: number }>("baogee_textile.hr_insights.review_rules", { ...filters, absent_hours: a, half_day_hours: h, dry_run: 0 });
+      toast.success(`Rules applied: ${r.absent} Absent, ${r.half_day} Half Day`);
+      setConfirm(false);
+      setTick((t) => t + 1);
+      onDone();
+    } catch (e) {
+      toast.error(humanizeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const num = "h-8 w-16 rounded-md border border-input bg-background px-2 text-center font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-primary/40";
+  const total = (preview?.absent ?? 0) + (preview?.half_day ?? 0);
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/70 px-3 py-2">
+      <span className="font-semibold">Hour rules:</span>
+      <label className="flex items-center gap-1.5">under <input type="number" min={0} max={24} step={0.5} value={absentH} onChange={(e) => setAbsentH(e.target.value)} className={num} aria-label="Absent below hours" /> h → <b className="text-rose-600">Absent</b>
+        {preview && <span className="rounded-full bg-rose-500/10 px-2 text-xs font-semibold tabular-nums text-rose-700 dark:text-rose-300">{preview.absent}</span>}</label>
+      <span className="text-muted-foreground">·</span>
+      <label className="flex items-center gap-1.5">under <input type="number" min={0} max={24} step={0.5} value={halfH} onChange={(e) => setHalfH(e.target.value)} className={num} aria-label="Half day below hours" /> h → <b className="text-amber-600">Half Day</b>
+        {preview && <span className="rounded-full bg-amber-500/10 px-2 text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">{preview.half_day}</span>}</label>
+      <span className="text-muted-foreground">· {h || "?"} h or more stays Present</span>
+      <span className="flex-1" />
+      {!valid && <span className="text-xs text-rose-600">The Absent limit must be at or below the Half Day limit.</span>}
+      <Button size="sm" variant="primary" disabled={!valid || !total || busy} onClick={() => setConfirm(true)}>Apply rules ({total})</Button>
+      <ConfirmDialog
+        open={confirm}
+        title={`Apply the hour rules to ${total} days?`}
+        description={`${periodLabel}, current filters, days with a check-in and a check-out not reviewed yet: ${preview?.absent ?? 0} worked under ${a} h → Absent, ${preview?.half_day ?? 0} worked ${a}–${h} h → Half Day. They are marked HR reviewed; you can still change a single day from its record.`}
+        confirmLabel={`Yes, apply to ${total}`}
+        destructive
+        loading={busy}
+        onConfirm={() => void apply()}
+        onClose={() => setConfirm(false)}
+      />
+    </div>
+  );
+}
+
 /** Mark one attendance record and (by default) submit it straight away. */
 function MarkAttendanceDialog({ open, onClose, onDone, company, employee }: { open: boolean; onClose: () => void; onDone: () => void; company?: string; employee?: string | null }) {
   const [values, setValues] = useState<Record<string, any>>({});
@@ -432,7 +528,8 @@ export default function AttendancePage() {
   const period = usePeriod("month");
   const dims = useHrDimensions();
   const search = useDebounced(dims.search);
-  const [status, setStatus] = useState("");
+  // ?status=review:… (links from the Employee Attendance Tool) opens that review list
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get("status") || "");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "attendance_date", dir: "desc" });
@@ -442,10 +539,30 @@ export default function AttendancePage() {
   const [gender, setGender] = useState("");
   const [marital, setMarital] = useState("");
   const [etype, setEtype] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // "Under N hours" review: HR types N; the list and counts follow it (remembered in this browser).
+  const [shortInput, setShortInput] = useState(() => String(savedShortHours()));
+  const shortDebounced = useDebounced(shortInput);
+  const shortHours = (() => { const v = Number(shortDebounced); return v > 0 && v <= 24 ? v : 4; })();
+  if (shortDebounced && Number(shortDebounced) === shortHours) {
+    try { localStorage.setItem(SHORT_KEY, String(shortHours)); } catch { /* private mode */ }
+  }
+  const REVIEW_TAGS = reviewTags(shortHours);
+  const [applyAll, setApplyAll] = useState<(typeof REVIEW_ACTIONS)[number] | null>(null);
+  // Two views: insights (charts) and the attendance list; kept in the URL (?view=list) so links open the right one.
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  /** A real attendance record (not a WO / Holiday / "Checked in" row) opens its own page. */
+  const recordUrl = (r: Rec) => (r.is_holiday || r.is_pending ? null : `/hr/attendance/${encodeURIComponent(r.name)}`);
+  const view = params.get("view") === "list" ? "list" : "insights";
+  const setView = (v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v === "list") n.set("view", "list"); else n.delete("view"); return n; }, { replace: true });
+  /** Insight tiles that filter the records also switch to the list. */
+  const showFlag = (f: string) => { setFlag(f); if (f) setView("list"); };
 
   const filters = {
     from_date: period.from, to_date: period.to, company, department: dims.department, branch: dims.branch, employee, search,
-    shift, gender, marital_status: marital, employment_type: etype,
+    shift, gender, marital_status: marital, employment_type: etype, short_hours: shortHours,
   };
   const { data: ov, isLoading: ovLoading, mutate: refreshOv } = useHrInsights<Overview>("attendance_overview", filters);
   const { data: recs, isLoading, error, mutate } = useHrInsights<{ rows: Rec[]; total: number }>("attendance_records", {
@@ -456,14 +573,51 @@ export default function AttendancePage() {
     page_length: pageSize,
     sort_by: sort.key,
     sort_order: sort.dir,
-  });
+  }, view === "list");
   // New filters → back to the first page.
   const filterKey = JSON.stringify({ ...filters, status, flag });
   const [lastKey, setLastKey] = useState(filterKey);
   if (filterKey !== lastKey) {
     setLastKey(filterKey);
     setPage(0);
+    setSelected(new Set());
   }
+
+  const reviewTab = status.startsWith("review:");
+  const isShort = (r: Rec) => !r.name.startsWith("ATT-OLD-") && r.docstatus === 1 && r.status === "Present" && !r.reviewed && !!r.in_time && !!r.out_time && Number(r.working_hours ?? 0) < shortHours;
+  const doReview = async (names: string[], action: string, label: string) => {
+    if (!names.length) return;
+    setReviewing(true);
+    try {
+      const r = await postCall<{ updated: number; status: string }>("baogee_textile.attendance.review", { names: JSON.stringify(names), action });
+      toast.success(`${label}: ${r.updated} record${r.updated === 1 ? "" : "s"}`);
+      setSelected(new Set());
+      notifyDataChanged();
+      void mutate();
+      void refreshOv();
+    } catch (e) {
+      toast.error(humanizeError(e));
+    } finally {
+      setReviewing(false);
+    }
+  };
+  /** The chosen decision for every day in the open review tab (all pages, current filters). */
+  const reviewAll = async (a: (typeof REVIEW_ACTIONS)[number]) => {
+    setReviewing(true);
+    try {
+      const r = await postCall<{ updated: number }>("baogee_textile.hr_insights.review_all", { ...filters, tag: status.slice(7), action: a.action });
+      toast.success(`${a.label}: ${r.updated} record${r.updated === 1 ? "" : "s"}`);
+      setSelected(new Set());
+      setApplyAll(null);
+      notifyDataChanged();
+      void mutate();
+      void refreshOv();
+    } catch (e) {
+      toast.error(humanizeError(e));
+    } finally {
+      setReviewing(false);
+    }
+  };
 
   const s = useMemo(() => {
     const st = ov?.by_status ?? {};
@@ -503,10 +657,17 @@ export default function AttendancePage() {
         <div className="flex items-center gap-2.5">
           <EmployeePhoto name={r.employee_name || r.employee} src={r.image} size="sm" editable={false} className="ring-0" />
           <div className="min-w-0">
-            <Link to={`/hr/employees/${encodeURIComponent(r.employee)}`} onClick={(e) => e.stopPropagation()} className="block truncate text-sm font-medium hover:text-primary hover:underline">
-              {r.employee_name || r.employee}
-            </Link>
-            <p className="truncate text-xs text-muted-foreground">{r.employee}{r.designation ? ` · ${r.designation}` : ""}</p>
+            {recordUrl(r) ? (
+              <Link to={recordUrl(r)!} onClick={(e) => e.stopPropagation()} className="block truncate text-sm font-medium hover:text-primary hover:underline">
+                {r.employee_name || r.employee}
+              </Link>
+            ) : (
+              <span className="block truncate text-sm font-medium">{r.employee_name || r.employee}</span>
+            )}
+            <p className="truncate text-xs text-muted-foreground">
+              <Link to={`/hr/employees/${encodeURIComponent(r.employee)}`} onClick={(e) => e.stopPropagation()} className="hover:text-primary hover:underline" title="Employee profile">{r.employee}</Link>
+              {r.designation ? ` · ${r.designation}` : ""}
+            </p>
           </div>
         </div>
       ),
@@ -573,7 +734,7 @@ export default function AttendancePage() {
       key: "flags",
       label: "Flags",
       getValue: (r) =>
-        [r.late_checkin ? `Late check-in${r.late_by ? ` ${r.late_by}m` : ""}` : "", r.early_checkout ? `Early check-out${r.early_by ? ` ${r.early_by}m` : ""}` : "", r.early_checkin ? "Early check-in" : "", r.docstatus === 0 ? "Draft" : ""]
+        [r.late_checkin ? `Late check-in${r.late_by ? ` ${r.late_by}m` : ""}` : "", r.early_checkout ? `Early check-out${r.early_by ? ` ${r.early_by}m` : ""}` : "", r.early_checkin ? "Early check-in" : "", r.docstatus === 0 ? "Draft" : "", ...tagsOf(r).filter((t) => t !== "Half Day"), isShort(r) ? `Under ${shortHours} h` : "", r.reviewed ? "HR reviewed" : ""]
           .filter(Boolean)
           .join(", "),
       render: (r) => (
@@ -583,6 +744,9 @@ export default function AttendancePage() {
           {!!r.early_checkin && <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-400">Early in</span>}
           {!!r.overtime_hours && <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-400">OT {Number(r.overtime_hours).toFixed(1)}h</span>}
           {r.docstatus === 0 && <span className="rounded bg-slate-500/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">Draft</span>}
+          {tagsOf(r).includes("Check-out Missing") && <span className="rounded bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-400">Check-out missing</span>}
+          {isShort(r) && <span className="rounded bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-400">Under {shortHours} h</span>}
+          {!!r.reviewed && <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">HR reviewed</span>}
         </div>
       ),
     },
@@ -595,11 +759,12 @@ export default function AttendancePage() {
   const holN = employee ? (ov?.holidays ?? []).filter((h) => h.kind === "Holiday" && h.date <= today).length : 0;
   const tabs = [
     { value: "", label: "All", n: (ov?.records ?? 0) + pendingN + woN + holN },
+    ...REVIEW_TAGS.map((x) => ({ value: `review:${x.tag}`, label: `Review · ${x.label}`, n: ov?.review?.[x.tag] ?? 0, review: true })),
     ...STATUSES.map((x) => ({ value: x, label: x, n: ov?.by_status[x] ?? 0 })),
     { value: "Checked In", label: "Checked in", n: pendingN },
     { value: "WO", label: "WO", n: woN },
     { value: "Holiday", label: "Holiday", n: holN },
-  ].filter((t) => t.value === "" || t.n);
+  ].filter((t) => t.value === "" || t.n || "review" in t);   // review tabs always show (their limit is set inside)
   const liveDay = period.from <= today && today <= period.to;
   const expected = ov?.headcount && period.mode === "day" ? ov.headcount : null;
   const markedActive = ov?.active_marked ?? 0;
@@ -613,6 +778,7 @@ export default function AttendancePage() {
         actions={
           <div className="flex gap-2">
             <Link to="/hr/checkins"><Button variant="outline" size="sm"><Clock3 className="h-4 w-4" /> Checkins</Button></Link>
+            <Link to={`/hr/attendance-tool?tab=employee${employee ? `&employee=${encodeURIComponent(employee)}` : ""}`}><Button variant="outline" size="sm"><CalendarClock className="h-4 w-4" /> Many days</Button></Link>
             <Button variant="primary" size="sm" onClick={() => setMarking(true)}><Plus className="h-4 w-4" /> Mark Attendance</Button>
           </div>
         }
@@ -638,11 +804,23 @@ export default function AttendancePage() {
         ]}
       />
 
+      <Tabs value={view} onValueChange={setView}>
+        <TabsList className="w-auto">
+          <TabsTrigger value="insights"><BarChart3 className="h-4 w-4" /> Insights</TabsTrigger>
+          <TabsTrigger value="list">
+            <List className="h-4 w-4" /> Attendance list
+            {(ov?.review?.["Check-out Missing"] || ov?.review?.["Half Day"])
+              ? <span className="ml-1 rounded-full bg-rose-500/15 px-1.5 text-[11px] font-semibold tabular-nums text-rose-700 dark:text-rose-300">{((ov?.review?.["Check-out Missing"] ?? 0) + (ov?.review?.["Half Day"] ?? 0)).toLocaleString()} to review</span>
+              : null}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="insights" className="space-y-6">
       {liveDay && !employee && <LiveToday company={company} department={dims.department} branch={dims.branch} search={search} />}
 
-      <PunctualityStrip ov={ov} flag={flag} setFlag={setFlag} />
+      <PunctualityStrip ov={ov} flag={flag} setFlag={showFlag} />
 
-      <OvertimeSection ov={ov} flag={flag} setFlag={setFlag} onDepartment={dims.setDepartment} />
+      <OvertimeSection ov={ov} flag={flag} setFlag={showFlag} onDepartment={dims.setDepartment} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <ChartCard title="Present level" subtitle="Employees by how often they were present · Excellent ≥ 95% · Good ≥ 85% · Fair ≥ 75% · Poor < 75%">
@@ -746,7 +924,17 @@ export default function AttendancePage() {
           <p className="py-6 text-center text-sm text-muted-foreground">No absences in this period. 🎉</p>
         )}
       </SectionCard>
+        </TabsContent>
 
+        <TabsContent value="list">
+      {flag && (
+        <div className="mb-3 flex items-center gap-2 text-sm">
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary">
+            Showing: {({ late: "Late check-ins", early_out: "Early check-outs", early_in: "Early check-ins", overtime: "Overtime" } as Record<string, string>)[flag] ?? flag}
+          </span>
+          <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" onClick={() => setFlag("")}>Clear</button>
+        </div>
+      )}
       <Card className="p-0">
         <div className="flex flex-wrap gap-1 border-b border-border px-3 pt-3">
           {tabs.map((t) => (
@@ -757,13 +945,66 @@ export default function AttendancePage() {
               className={cn(
                 "-mb-px flex items-center gap-1.5 border-b-2 px-3 pb-2.5 text-sm font-medium transition-colors",
                 status === t.value ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                "review" in t && status !== t.value && "text-rose-600 dark:text-rose-400",
               )}
             >
               {t.label}
-              <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums text-muted-foreground">{(t.n ?? 0).toLocaleString()}</span>
+              <span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", "review" in t ? "bg-rose-500/15 font-semibold text-rose-700 dark:text-rose-300" : "bg-muted text-muted-foreground")}>{(t.n ?? 0).toLocaleString()}</span>
             </button>
           ))}
         </div>
+        {reviewTab && (
+          <div className="space-y-3 border-b border-border bg-rose-500/5 px-4 py-3 text-sm">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+              {status === "review:Half Day" ? (
+                <label className="flex items-center gap-2 font-semibold">
+                  Checked in and out, but worked under
+                  <input
+                    type="number" min={0.5} max={24} step={0.5} value={shortInput}
+                    onChange={(e) => setShortInput(e.target.value)}
+                    className="h-8 w-20 rounded-md border border-input bg-background px-2 text-center font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    aria-label="Hours limit"
+                  />
+                  hours.
+                </label>
+              ) : (
+                <span className="font-semibold">{REVIEW_TAGS.find((x) => `review:${x.tag}` === status)?.hint}</span>
+              )}
+              <span className="text-muted-foreground">These days are marked Present. Tick rows and apply a decision, or apply it to all of them. Reviewed days leave this list.</span>
+            </div>
+            {status === "review:Half Day" && (
+              <HourRules filters={filters} periodLabel={period.label} onDone={() => { setSelected(new Set()); notifyDataChanged(); void mutate(); void refreshOv(); }} />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {selected.size ? (
+                <>
+                  <span className="mr-1 font-semibold tabular-nums">{selected.size} ticked row{selected.size === 1 ? "" : "s"}:</span>
+                  {REVIEW_ACTIONS.map((a) => (
+                    <Button key={a.action} size="sm" variant={a.action === "absent" ? "destructive" : a.action === "half_day" ? "secondary" : "primary"}
+                      disabled={reviewing} loading={reviewing}
+                      onClick={() => void doReview([...selected], a.action, a.label)}>
+                      {a.label} ({selected.size})
+                    </Button>
+                  ))}
+                  <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => setSelected(new Set())}>Clear ticks</button>
+                </>
+              ) : (
+                <>
+                  <span className="text-muted-foreground">Tick rows below to decide them.</span>
+                  <span className="flex-1" />
+                  <DropdownMenu
+                    width="w-72"
+                    trigger={<Button size="sm" variant="outline" disabled={!recs?.total || reviewing}>Apply to all {(recs?.total ?? 0).toLocaleString()} days in this tab…</Button>}
+                    items={[
+                      { label: `Every day in this tab (${(recs?.total ?? 0).toLocaleString()}), all pages`, heading: true },
+                      ...REVIEW_ACTIONS.map((a) => ({ label: `${a.label} for all ${(recs?.total ?? 0).toLocaleString()}`, destructive: a.action === "absent", onClick: () => setApplyAll(a) })),
+                    ]}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        )}
         <div className="p-3">
           <FrappeDataTable
             columns={columns}
@@ -779,9 +1020,28 @@ export default function AttendancePage() {
             printTitle="Attendance"
             printSubtitle={period.label}
             pageSizeOptions={[25, 50, 100, 200]}
+            onRowClick={(r) => { const u = recordUrl(r); if (u) navigate(u); }}
+            selectable={reviewTab}
+            selectedKeys={selected}
+            onSelectionChange={setSelected}
+            bulkActions={(sel) => REVIEW_ACTIONS.map((a) => ({
+              label: `${a.label} (${sel.length})`, disabled: reviewing, destructive: a.action === "absent",
+              onClick: () => void doReview(sel.map((r) => r.name), a.action, a.label),
+            }))}
             rowActions={(r) => r.is_holiday ? [] : r.is_pending
               ? [{ label: "Check-ins", icon: <Clock3 className="h-4 w-4" />, onClick: () => window.open(`/desk/employee-checkin?employee=${encodeURIComponent(r.employee)}`, "_blank") }]
-              : [{ label: "Open in ERPNext", icon: <ExternalLink className="h-4 w-4" />, onClick: () => window.open(`/desk/attendance/${encodeURIComponent(r.name)}`, "_blank") }]}
+              : [
+                  ...(r.docstatus === 1 && (reviewTab || r.reviewed || isShort(r) || tagsOf(r).includes("Check-out Missing"))
+                    ? [
+                        { label: "HR review", heading: true },
+                        ...REVIEW_ACTIONS.map((a) => ({ label: a.label, disabled: reviewing || r.status === (a.action === "present" ? "Present" : a.action === "half_day" ? "Half Day" : "Absent") && !!r.reviewed,
+                          destructive: a.action === "absent", onClick: () => void doReview([r.name], a.action, a.label) })),
+                        { label: "", separator: true },
+                      ]
+                    : []),
+                  { label: "Open attendance", icon: <CalendarCheck className="h-4 w-4" />, onClick: () => navigate(recordUrl(r)!) },
+                  { label: "Open in ERPNext", icon: <ExternalLink className="h-4 w-4" />, onClick: () => window.open(`/desk/attendance/${encodeURIComponent(r.name)}`, "_blank") },
+                ]}
             emptyTitle="No attendance records"
             emptyDescription="Nothing matches this period and these filters."
             serverSide={{
@@ -801,6 +1061,19 @@ export default function AttendancePage() {
           />
         </div>
       </Card>
+        </TabsContent>
+      </Tabs>
+
+      <ConfirmDialog
+        open={!!applyAll}
+        title={`${applyAll?.label} for all ${(recs?.total ?? 0).toLocaleString()} days?`}
+        description={`Every day in "${REVIEW_TAGS.find((x) => `review:${x.tag}` === status)?.label}" for ${period.label} (with the current filters) will be set to ${applyAll?.action === "present" ? "Present" : applyAll?.action === "half_day" ? "Half Day" : "Absent"} and marked HR reviewed. You can still change a single day later from its row menu.`}
+        confirmLabel={`Yes, ${applyAll?.label} for all ${(recs?.total ?? 0).toLocaleString()}`}
+        destructive={applyAll?.action === "absent"}
+        loading={reviewing}
+        onConfirm={() => applyAll && void reviewAll(applyAll)}
+        onClose={() => setApplyAll(null)}
+      />
 
       <MarkAttendanceDialog
         open={marking}

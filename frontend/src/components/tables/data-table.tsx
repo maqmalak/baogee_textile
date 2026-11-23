@@ -456,7 +456,7 @@ export function FrappeDataTable<T extends Record<string, any>>({
                     )}
                   >
                     {selectable && (
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                         <Checkbox
                           checked={selectedKeys?.has(rowKey(row)) ?? false}
                           onChange={() => toggleRow(rowKey(row))}

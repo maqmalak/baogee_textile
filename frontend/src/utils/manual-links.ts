@@ -17,7 +17,7 @@ const SKIP = new Set([
 /** Names the manuals use that differ from the menu labels. */
 const ALIASES: Record<string, string> = {
   desktop: "/", help: "/help", "guides & videos": "/help/guides", hr: "/hr", payroll: "/payroll",
-  "employee attendance tool": "/desk/employee-attendance-tool", "bulk salary structure assignment": "/desk/bulk-salary-structure-assignment",
+  "employee attendance tool": "/hr/attendance-tool", "bulk salary structure assignment": "/payroll/bulk-salary-structure-assignment",
   "hr settings → salary loans": "/hr/settings",
 };
 

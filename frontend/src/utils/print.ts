@@ -11,7 +11,7 @@ function escapeHtml(value: unknown): string {
 }
 
 /** Writes `html` into a hidden iframe and opens the browser's print dialog for it. */
-function openPrintDialog(html: string) {
+export function openPrintDialog(html: string) {
   const iframe = document.createElement("iframe");
   iframe.style.position = "fixed";
   iframe.style.right = "0";

@@ -23,6 +23,7 @@ const HrGratuityPage = lazy(() => import("@/pages/HR/GratuityPage").then((m) => 
 const PayrollSalaryComponentsPage = lazy(() => import("@/pages/Payroll/SalaryComponentsPage").then((m) => ({ default: m.default })));
 const PayrollSalaryStructuresPage = lazy(() => import("@/pages/Payroll/SalaryStructuresPage").then((m) => ({ default: m.default })));
 const PayrollSalaryStructureAssignmentsPage = lazy(() => import("@/pages/Payroll/SalaryStructureAssignmentsPage").then((m) => ({ default: m.default })));
+const PayrollEntriesPage = lazy(() => import("@/pages/Payroll/PayrollEntriesPage"));
 const PayrollSalarySlipsPage = lazy(() => import("@/pages/Payroll/SalarySlipsPage").then((m) => ({ default: m.default })));
 const PayrollSalarySlipDetailPage = lazy(() => import("@/pages/Payroll/SalarySlipDetailPage").then((m) => ({ default: m.default })));
 const HrDepartmentFormPage = lazy(() => import("@/pages/HR/DepartmentFormPage"));
@@ -32,6 +33,13 @@ const HelpPage = lazy(() => import("@/pages/Help/HelpPage").then((m) => ({ defau
 const HrEmployeeAdvanceFormPage = lazy(() => import("@/pages/HR/EmployeeAdvanceFormPage"));
 const HrDocPage = lazy(() => import("@/pages/HR/HrDocPage"));
 const HrShiftsOverviewPage = lazy(() => import("@/pages/HR/ShiftsOverviewPage"));
+const HrShiftAssignmentToolPage = lazy(() => import("@/pages/HR/ShiftAssignmentToolPage"));
+const HrAttendanceToolPage = lazy(() => import("@/pages/HR/AttendanceToolPage"));
+const HrLeaveControlPanelPage = lazy(() => import("@/pages/HR/LeaveControlPanelPage"));
+const HrHolidayAssignmentToolPage = lazy(() => import("@/pages/HR/HolidayAssignmentToolPage"));
+const HrHolidayListFormPage = lazy(() => import("@/pages/HR/HolidayListFormPage"));
+const HrExpenseClaimFormPage = lazy(() => import("@/pages/HR/ExpenseClaimFormPage"));
+const PayrollBulkStructurePage = lazy(() => import("@/pages/Payroll/BulkSalaryStructureAssignmentPage"));
 const HrSetupPage = lazy(() => import("@/pages/HR/HRSetupPage"));
 const HrHomePage = lazy(() => import("@/pages/HR/HRHomePage"));
 const PayrollHomePage = lazy(() => import("@/pages/Payroll/PayrollHomePage"));
@@ -63,7 +71,6 @@ const HR_DOC_ROUTES: [string, import("@/pages/HR/HrDocPage").HrDocKey][] = [
   ["hr/transfers", "transfers"],
   ["hr/separations", "separations"],
   ["hr/expense-claim-types", "expenseClaimTypes"],
-  ["payroll/entries", "entries"],
   ["payroll/old-salary-sheets", "legacySalary"],
   ["payroll/additional-salary", "additionalSalary"],
   ["payroll/periods", "periods"],
@@ -88,6 +95,10 @@ export function AppRoutes() {
         <Route path="hr" element={<Suspense fallback={<FullPageLoader />}><HrHomePage /></Suspense>} />
         <Route path="hr/settings" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="hrSettings" /></Suspense>} />
         <Route path="hr/shifts" element={<Suspense fallback={<FullPageLoader />}><HrShiftsOverviewPage /></Suspense>} />
+        <Route path="hr/shift-assignment-tool" element={<Suspense fallback={<FullPageLoader />}><HrShiftAssignmentToolPage /></Suspense>} />
+        <Route path="hr/attendance-tool" element={<Suspense fallback={<FullPageLoader />}><HrAttendanceToolPage /></Suspense>} />
+        <Route path="hr/leave-control-panel" element={<Suspense fallback={<FullPageLoader />}><HrLeaveControlPanelPage /></Suspense>} />
+        <Route path="hr/holiday-list-assignment-tool" element={<Suspense fallback={<FullPageLoader />}><HrHolidayAssignmentToolPage /></Suspense>} />
         <Route path="hr/setup" element={<Suspense fallback={<FullPageLoader />}><HrSetupPage /></Suspense>} />
         {HR_DOC_ROUTES.flatMap(([path, which]) => [
           <Route key={path} path={path} element={<Suspense fallback={<FullPageLoader />}><HrDocPage which={which} /></Suspense>} />,
@@ -102,13 +113,15 @@ export function AppRoutes() {
         <Route path="hr/designations/:name" element={<Suspense fallback={<FullPageLoader />}><HrDesignationFormPage /></Suspense>} />
         <Route path="hr/branches" element={<Suspense fallback={<FullPageLoader />}><HrBranchesPage /></Suspense>} />
         <Route path="hr/attendance" element={<Suspense fallback={<FullPageLoader />}><HrAttendancePage /></Suspense>} />
+        <Route path="hr/attendance/:name" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="attendance" form /></Suspense>} />
         <Route path="hr/roster" element={<Suspense fallback={<FullPageLoader />}><HrRosterPage /></Suspense>} />
         <Route path="hr/leave-applications" element={<Suspense fallback={<FullPageLoader />}><HrLeaveApplicationsPage /></Suspense>} />
         <Route path="hr/leave-applications/:name" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="leaveApplication" form /></Suspense>} />
         <Route path="hr/leave-allocations" element={<Suspense fallback={<FullPageLoader />}><HrLeaveAllocationsPage /></Suspense>} />
         <Route path="hr/holiday-lists" element={<Suspense fallback={<FullPageLoader />}><HrHolidayListsPage /></Suspense>} />
+        <Route path="hr/holiday-lists/:name" element={<Suspense fallback={<FullPageLoader />}><HrHolidayListFormPage /></Suspense>} />
         <Route path="hr/expense-claims" element={<Suspense fallback={<FullPageLoader />}><HrExpenseClaimsPage /></Suspense>} />
-        <Route path="hr/expense-claims/:name" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="expenseClaim" form /></Suspense>} />
+        <Route path="hr/expense-claims/:name" element={<Suspense fallback={<FullPageLoader />}><HrExpenseClaimFormPage /></Suspense>} />
         <Route path="hr/advances" element={<Suspense fallback={<FullPageLoader />}><HrEmployeeAdvancesPage /></Suspense>} />
         <Route path="hr/loans" element={<Suspense fallback={<FullPageLoader />}><HrSalaryLoansPage /></Suspense>} />
         <Route path="hr/advances/:name" element={<Suspense fallback={<FullPageLoader />}><HrEmployeeAdvanceFormPage /></Suspense>} />
@@ -122,7 +135,10 @@ export function AppRoutes() {
         <Route path="payroll/settings" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="payrollSettings" /></Suspense>} />
         <Route path="payroll/salary-components" element={<Suspense fallback={<FullPageLoader />}><PayrollSalaryComponentsPage /></Suspense>} />
         <Route path="payroll/salary-structures" element={<Suspense fallback={<FullPageLoader />}><PayrollSalaryStructuresPage /></Suspense>} />
+        <Route path="payroll/bulk-salary-structure-assignment" element={<Suspense fallback={<FullPageLoader />}><PayrollBulkStructurePage /></Suspense>} />
         <Route path="payroll/salary-structure-assignments" element={<Suspense fallback={<FullPageLoader />}><PayrollSalaryStructureAssignmentsPage /></Suspense>} />
+        <Route path="payroll/entries" element={<Suspense fallback={<FullPageLoader />}><PayrollEntriesPage /></Suspense>} />
+        <Route path="payroll/entries/:name" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="entries" form /></Suspense>} />
         <Route path="payroll/salary-slips" element={<Suspense fallback={<FullPageLoader />}><PayrollSalarySlipsPage /></Suspense>} />
         <Route path="payroll/salary-slips/:name" element={<Suspense fallback={<FullPageLoader />}><PayrollSalarySlipDetailPage /></Suspense>} />
 

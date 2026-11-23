@@ -213,6 +213,71 @@ export const SHIFT_REQUEST_CONFIG: DocConfig = {
 
 /* ============================================================================ Attendance */
 
+/** HR review of a day marked from punches (baogee_textile.attendance.review): keep Present, or Half Day / Absent. */
+const reviewAction = (label: string, action: string, status: string): FormAction => ({
+  label, icon: status === "Absent" ? XCircle : status === "Half Day" ? Hourglass : CheckCircle2,
+  show: (c) => c.docstatus === 1 && !c.values.mm_provisional && c.values.status !== "On Leave" && c.values.status !== "Work From Home",
+  run: async (c) => {
+    try {
+      await postCall("baogee_textile.attendance.review", { names: JSON.stringify([c.name]), action });
+      toast.success(`${label}: ${c.values.employee_name || c.name}`);
+      notifyDataChanged();
+      c.reload();
+    } catch (e) {
+      toast.error(humanizeError(e));
+    }
+  },
+});
+
+/** One attendance record (opened from the Attendance page's list; the list itself is the custom Attendance page). */
+export const ATTENDANCE_CONFIG: DocConfig = {
+  doctype: "Attendance",
+  base: "/hr/attendance",
+  singular: "Attendance",
+  plural: "Attendance",
+  subtitle: "One employee, one day",
+  icon: CalendarClock,
+  submittable: true,
+  listFields: ["name", "employee", "employee_name", "attendance_date", "status", "shift", "docstatus", "modified"],
+  columns: [employeeCol, dateCol("attendance_date", "Date"), statusCol("status", "Status"), textCol("shift", "Shift"), docstatusCol()],
+  searchFields: ["name", "employee", "employee_name"],
+  dateField: "attendance_date",
+  dateLabel: "Date",
+  sort: { key: "attendance_date", dir: "desc" },
+  fields: [
+    sec("Attendance"),
+    req(link("employee", "Employee", "Employee")),
+    ro(data("employee_name", "Employee Name")),
+    ro(link("department", "Department", "Department")),
+    req(link("company", "Company", "Company")),
+    colBreak(),
+    req(date("attendance_date", "Date")),
+    req(select("status", "Status", ["Present", "Absent", "On Leave", "Half Day", "Work From Home"])),
+    when(link("leave_type", "Leave Type", "Leave Type"), (v) => v.status === "On Leave" || v.status === "Half Day"),
+    when(select("half_day_status", "Status for Other Half", ["", "Present", "Absent"]), (v) => v.status === "Half Day"),
+    link("shift", "Shift", "Shift Type"),
+    sec("Punches"),
+    datetime("in_time", "In Time"),
+    datetime("out_time", "Out Time"),
+    colBreak(),
+    ro(float("working_hours", "Working Hours")),
+    check("late_entry", "Late Entry"),
+    check("early_exit", "Early Exit"),
+    sec("Review"),
+    ro(check("mm_provisional", "Provisional (from first check-in)")),
+    colBreak(),
+    ro(check("mm_reviewed", "Reviewed by HR")),
+  ],
+  actions: [
+    reviewAction("Keep Present", "present", "Present"),
+    reviewAction("Mark Half Day", "half_day", "Half Day"),
+    reviewAction("Mark Absent", "absent", "Absent"),
+  ],
+  defaults: ({ company }) => ({ company, attendance_date: todayISO(), status: "Present" }),
+  linkEffects: { employee: (emp) => employeeInfo(emp) },
+  titleOf: (v) => [v.employee_name, v.attendance_date ? formatDate(v.attendance_date) : "", v.status].filter(Boolean).join(" · "),
+};
+
 export const ATTENDANCE_REQUEST_CONFIG: DocConfig = {
   doctype: "Attendance Request",
   base: "/hr/attendance-requests",

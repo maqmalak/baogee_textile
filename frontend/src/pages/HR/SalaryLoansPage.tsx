@@ -90,7 +90,7 @@ export default function SalaryLoansPage() {
         icon={<HandCoins className="h-5 w-5" />}
         actions={
           <div className="flex gap-2">
-            <Link to="/hr/advances" className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:bg-muted"><Wallet className="h-4 w-4" /> New loan</Link>
+            <Link to="/hr/advances/new?loan=1" className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:bg-muted"><Wallet className="h-4 w-4" /> New loan</Link>
             <Button variant="outline" onClick={() => void mutate()} disabled={isValidating}><RefreshCw className={cn("h-4 w-4", isValidating && "animate-spin")} /> Refresh</Button>
           </div>
         }

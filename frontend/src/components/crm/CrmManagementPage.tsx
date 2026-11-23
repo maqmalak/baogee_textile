@@ -115,6 +115,8 @@ export interface CrmManagementConfig<T extends Record<string, any>> {
   renderCard?: (r: T) => ReactNode;
   /** Adds a Cards view: one card per row in a responsive grid (e.g. Departments). */
   renderGridCard?: (r: T, actions: CrmCardActions) => ReactNode;
+  /** Extra buttons in the page header, left of the view switch (e.g. a link to a bulk tool). */
+  headerExtra?: ReactNode;
   /** Replace the create / edit dialog with your own page (e.g. a full-page form). */
   onCreate?: () => void;
   onEdit?: (r: T) => void;
@@ -423,6 +425,7 @@ export function CrmManagementPage<T extends Record<string, any>>({ config }: { c
         icon={config.icon}
         actions={
           <div className="flex items-center gap-2">
+            {config.headerExtra}
             <div className="flex rounded-lg border border-input bg-popover p-0.5 shadow-sm">
               {config.renderGridCard && (
                 <button

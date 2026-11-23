@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { Receipt, CheckCircle2, XCircle, Clock } from "lucide-react";
 import { CrmManagementPage, type CrmManagementConfig } from "@/components/crm/CrmManagementPage";
 import type { ColumnDef } from "@/components/tables/data-table";
@@ -20,6 +21,7 @@ interface ExpenseClaimRow {
   total_claimed_amount?: number;
   total_amount_reimbursed?: number;
   approval_status?: string;
+  workflow_state?: string;
   status?: string;
   remark?: string;
 }
@@ -29,13 +31,14 @@ const STATUSES = ["Draft", "Paid", "Unpaid", "Rejected", "Submitted", "Cancelled
 const columns: ColumnDef<ExpenseClaimRow>[] = [
   { key: "posting_date", label: "Date", render: (r) => <span className="text-sm">{formatDate(r.posting_date)}</span> },
   { key: "grand_total", label: "Amount", align: "right", render: (r) => <span className="text-sm">{formatMoney(r.grand_total, r.currency)}</span> },
-  { key: "approval_status", label: "Approval", render: (r) => <StatusBadge status={r.approval_status} /> },
+  { key: "workflow_state", label: "Workflow", render: (r) => <StatusBadge status={r.workflow_state || r.approval_status} />, getValue: (r) => r.workflow_state },
   { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} />, getValue: (r) => r.status },
 ];
 
 export default function ExpenseClaimsPage() {
   const { company } = useCompanyContext();
   const { employee, filter: employeeFilter } = useEmployeeQueryFilter();
+  const navigate = useNavigate();
 
   const config: CrmManagementConfig<ExpenseClaimRow> = useMemo(
     () => ({
@@ -45,7 +48,7 @@ export default function ExpenseClaimsPage() {
       doctype: "Expense Claim",
       fields: [
         "name", "employee", "employee_name", "department", "company", "currency", "posting_date",
-        "grand_total", "total_claimed_amount", "total_amount_reimbursed", "approval_status", "status", "remark",
+        "grand_total", "total_claimed_amount", "total_amount_reimbursed", "approval_status", "workflow_state", "status", "remark",
       ],
       filters: [...companyFilter(company), ...employeeFilter],
       formFields: [
@@ -56,6 +59,9 @@ export default function ExpenseClaimsPage() {
         { fieldname: "remark", label: "Remark", fieldtype: "Text" },
         { fieldname: "status", label: "Status", fieldtype: "Select", options: STATUSES.join("\n"), default: "Draft" },
       ],
+      onOpen: (r) => navigate(`/hr/expense-claims/${encodeURIComponent(r.name)}`),
+      onEdit: (r) => navigate(`/hr/expense-claims/${encodeURIComponent(r.name)}`),
+      onCreate: () => navigate(`/hr/expense-claims/new${employee ? `?employee=${encodeURIComponent(employee)}` : ""}`),
       defaults: { company, status: "Draft", posting_date: todayISO(), employee: employee ?? undefined },
       kanbanField: "status",
       kanbanColumns: STATUSES.map((s) => ({ value: s })),
@@ -75,7 +81,7 @@ export default function ExpenseClaimsPage() {
       emptyDescription: "Expense claims will appear here",
       newLabel: "New Expense Claim",
     }),
-    [company, employee],
+    [company, employee, navigate],
   );
 
   return <CrmManagementPage config={config} />;

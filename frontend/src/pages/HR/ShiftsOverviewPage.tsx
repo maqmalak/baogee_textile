@@ -252,6 +252,7 @@ export default function ShiftsOverviewPage() {
             <div className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted-foreground">
               No active shift assignment covers this day.
               <Link to="/hr/shift-assignments/new"><Button size="sm" variant="outline"><CalendarClock className="h-4 w-4" /> Assign a shift</Button></Link>
+              <Link to="/hr/shift-assignment-tool"><Button size="sm" variant="outline"><Users2 className="h-4 w-4" /> Assign in bulk</Button></Link>
             </div>
           )}
         </ChartCard>
@@ -296,6 +297,7 @@ export default function ShiftsOverviewPage() {
         {[
           { label: "Shift Types", to: "/hr/shift-types", icon: Clock3 },
           { label: "Shift Assignments", to: "/hr/shift-assignments", icon: CalendarClock },
+          { label: "Shift Assignment Tool", to: "/hr/shift-assignment-tool", icon: Users2 },
           { label: "Shift Requests", to: "/hr/shift-requests", icon: Repeat },
           { label: "Checkins", to: "/hr/checkins", icon: Fingerprint },
           { label: "Overtime Types", to: "/payroll/overtime-types", icon: Hourglass },

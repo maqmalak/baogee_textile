@@ -206,7 +206,11 @@ def check_eligibility(employee: str, amount: float | None = None, months: int | 
 
 # ------------------------------------------------------------------ doc events (Employee Advance)
 def validate(doc, method=None):
+    if doc.mm_first_deduction:
+        doc.mm_first_deduction = get_first_day(doc.mm_first_deduction)
     if not doc.get("mm_is_loan"):
+        if not doc.mm_first_deduction:  # cash advance: recovered in one deduction, next month unless HR picks this month
+            doc.mm_first_deduction = get_first_day(add_months(doc.posting_date or nowdate(), 1))
         return
     months = cint(doc.mm_installment_months)
     if months <= 0:
@@ -478,7 +482,7 @@ def recover_from_salary(advance: str, payroll_date: str | None = None, amount: f
     add = frappe.get_doc({
         "doctype": "Additional Salary", "employee": doc.employee, "company": doc.company, "currency": doc.currency,
         "salary_component": component, "amount": flt(min(flt(amount) or balance, balance), 2),
-        "payroll_date": payroll_date or get_last_day(nowdate()), "overwrite_salary_structure_amount": 0,
+        "payroll_date": payroll_date or get_last_day(doc.mm_first_deduction or add_months(nowdate(), 1)), "overwrite_salary_structure_amount": 0,
         "ref_doctype": "Employee Advance", "ref_docname": doc.name,
     })
     add.insert(ignore_permissions=True)

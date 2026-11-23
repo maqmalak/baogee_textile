@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import frappe
 from frappe import _
-from frappe.utils import cint, getdate
+from frappe.utils import cint, flt, getdate
 
 PRESENT = ("Present", "Work From Home")
 MAX_DAYS = 400
@@ -319,9 +319,43 @@ def attendance_overview(from_date, to_date, company=None, department=None, branc
         "by_department": sorted(depts.values(), key=lambda x: -x["total"]),
         "top_absentees": top_absent,
         "holidays": _period_holidays(f, t, company, employee),
+        # days tagged for HR review (baogee_textile.attendance): {tag: records}
+        "review": _review_counts(base, p, extra.get("short_hours")),
         # checked in on a day with no Attendance yet (marked after the shift): {date: employees}
         "pending": _pending_by_day(f, t, company, department, branch, employee, search),
     }
+
+
+REVIEW_TAGS = ("Check-out Missing", "Half Day")
+DEFAULT_SHORT_HOURS = 4
+# "Half Day" review = worked under the hours HR enters on the page (short_hours), checked in and out, not reviewed
+# yet: worked out from the hours rather than the stored tag, so HR can change the limit at any time.
+SHORT_SQL = """a.docstatus = 1 and a.status = 'Present' and ifnull(a.mm_reviewed, 0) = 0 and ifnull(a.mm_provisional, 0) = 0
+    and a.name not like 'ATT-OLD-%%' and a.in_time is not null and a.out_time is not null
+    and ifnull(a.working_hours, 0) < %(short_hours)s"""
+
+
+def _short_hours(v):
+    h = flt(v) if v not in (None, "") else DEFAULT_SHORT_HOURS
+    return min(max(h, 0), 24)
+
+
+def _review_cond(tag, p, short_hours=None):
+    if tag == "Reviewed":
+        return " and a.docstatus = 1 and ifnull(a.mm_reviewed, 0) = 1"
+    if tag == "Half Day":
+        p["short_hours"] = _short_hours(short_hours)
+        return f" and {SHORT_SQL}"
+    p["_tag"] = f"%,{tag},%"
+    return " and a.docstatus = 1 and concat(',', ifnull(a._user_tags, ''), ',') like %(_tag)s"
+
+
+def _review_counts(base, p, short_hours=None):
+    out = {}
+    for tag in REVIEW_TAGS + ("Reviewed",):
+        q = dict(p)
+        out[tag] = frappe.db.sql(f"select count(*) {base}{_review_cond(tag, q, short_hours)}", q)[0][0]
+    return out
 
 
 def _pending_by_day(f, t, company, department, branch, employee, search):
@@ -347,7 +381,9 @@ def attendance_records(from_date, to_date, company=None, department=None, branch
     xc, xp = _extra("a", extra)
     cond += xc
     p.update(xp)
-    if status and status != "__all__":
+    if status and status.startswith("review:"):
+        cond += _review_cond(status[7:], p, extra.get("short_hours"))
+    elif status and status != "__all__":
         cond += " and a.status = %(status)s"
         p["status"] = status
     if flag in FLAG_SQL:
@@ -363,7 +399,7 @@ def attendance_records(from_date, to_date, company=None, department=None, branch
     direction = "asc" if sort_order == "asc" else "desc"
     rows = frappe.db.sql(
         f"""select a.name, a.employee, a.employee_name, a.attendance_date, a.status, a.leave_type, a.shift,
-            a.late_entry, a.early_exit, a.in_time, a.out_time, a.working_hours, a.docstatus,
+            a.late_entry, a.early_exit, a.in_time, a.out_time, a.working_hours, a.docstatus, a._user_tags tags, a.mm_reviewed reviewed,
             {LATE_SQL} late_checkin, {EARLY_OUT_SQL} early_checkout, {EARLY_IN_SQL} early_checkin,
             {LATE_MIN_SQL} late_by, {EARLY_MIN_SQL} early_by, {OT_SQL} overtime_hours, s.start_time shift_start, s.end_time shift_end
         {base} order by {order} {direction}, a.name {direction} limit %(start)s, %(size)s""",
@@ -956,6 +992,23 @@ def _income_tax_components():
     return set(frappe.db.sql_list(f"select name from `tabSalary Component` where type = 'Deduction' and ({' or '.join(cond)})"))
 
 
+def _basic_calc(doc):
+    """How Basic was worked out when the structure pays a daily rate (payroll_setup.BASIC_FORMULA):
+    monthly basic (assignment Base, else the employee's Basic Salary) / 30 × paid days."""
+    from frappe.utils import flt
+
+    formula = frappe.db.get_value("Salary Detail", {"parent": doc.salary_structure, "parenttype": "Salary Structure",
+        "parentfield": "earnings", "salary_component": "Basic"}, "formula") or ""
+    if "/ 30 * payment_days" not in formula:
+        return None
+    base = flt(frappe.db.get_value("Salary Structure Assignment", {"employee": doc.employee, "docstatus": 1,
+        "from_date": ("<=", doc.end_date)}, "base", order_by="from_date desc"))
+    monthly = base or flt(frappe.db.get_value("Employee", doc.employee, "mm_basic_salary"))
+    amount = next((flt(r.amount) for r in doc.earnings if r.salary_component == "Basic"), 0)
+    return {"monthly": monthly, "source": "assignment" if base else "employee", "divisor": 30,
+            "per_day": round(monthly / 30, 2), "days": flt(doc.payment_days), "amount": amount}
+
+
 @frappe.whitelist()
 def salary_slip_insights(name):
     """The payslip page: the slip with each component's full-month vs paid amount, the attendance behind its
@@ -965,7 +1018,8 @@ def salary_slip_insights(name):
     doc.check_permission("read")
     from frappe.utils import add_days, flt
 
-    emp = frappe.db.get_value("Employee", doc.employee, ["image", "designation", "branch", "date_of_joining", "bank_name", "bank_ac_no", "salary_mode"], as_dict=True) or {}
+    emp = frappe.db.get_value("Employee", doc.employee, ["image", "designation", "branch", "date_of_joining", "bank_name", "bank_ac_no", "salary_mode", "cnic",
+        "attendance_device_id", "mm_father_name", "mm_urdu_name"], as_dict=True) or {}
     tax_components = _income_tax_components()
     comp_type = lambda rows: [  # noqa: E731
         {
@@ -1091,13 +1145,16 @@ def salary_slip_insights(name):
         },
         "employee": {"image": emp.get("image"), "designation": emp.get("designation"), "branch": emp.get("branch"),
                      "date_of_joining": str(emp.get("date_of_joining") or ""), "salary_mode": emp.get("salary_mode"),
-                     "bank_name": emp.get("bank_name"), "bank_ac_no": emp.get("bank_ac_no")},
+                     "bank_name": emp.get("bank_name"), "bank_ac_no": emp.get("bank_ac_no"), "cnic": emp.get("cnic"),
+                     "card_no": emp.get("attendance_device_id"), "father_name": emp.get("mm_father_name"),
+                     "urdu_name": emp.get("mm_urdu_name")},
         "earnings": earnings,
         "deductions": deductions,
         "previous": previous,
         "attendance": {r.status: r.n for r in att},
         "leave": leave,
         "pay_lost_to_unpaid_days": round(lost, 2),
+        "basic_calc": _basic_calc(doc),
         "income_tax": income_tax,
         "department": dept,
         "ytd": {"from": str(ytd_from), "slips": ytd.n, "gross": flt(ytd.gross), "deductions": flt(ytd.ded), "net": flt(ytd.net)},
@@ -1384,3 +1441,48 @@ def payroll_run_insights(name):
                    "not_active": not_active[:20], "not_active_count": len(not_active), "withheld": withheld},
         "accounting": {"accrual": je_rows, "bank_entries": bank},
     }
+
+
+@frappe.whitelist(methods=["POST"])
+def review_all(tag, action, from_date, to_date, company=None, department=None, branch=None, employee=None, search=None, **extra):
+    """HR review for every day with `tag` that matches the Attendance page's filters (all pages of the review tab)."""
+    from baogee_textile.attendance import review
+
+    if tag not in REVIEW_TAGS:
+        frappe.throw(_("Unknown review tag {0}").format(tag))
+    extra = {k: v for k, v in extra.items() if k in EMPLOYEE_FILTERS + ("shift", "short_hours") and v not in (None, "")}
+    names = []
+    while True:
+        rows = attendance_records(from_date, to_date, company, department, branch, employee, search,
+            status=f"review:{tag}", start=len(names), page_length=500, **extra)["rows"]
+        names += [r.name for r in rows]
+        if len(rows) < 500:
+            break
+    return review(names, action)
+
+
+@frappe.whitelist(methods=["POST"])
+def review_rules(absent_hours, half_day_hours, from_date, to_date, dry_run=1, company=None, department=None, branch=None,
+                 employee=None, search=None, **extra):
+    """HR's hour rules for the unreviewed days with a check-in and a check-out: under `absent_hours` → Absent, under
+    `half_day_hours` → Half Day (the rest stay Present and are not touched). `dry_run` only counts."""
+    from baogee_textile.attendance import review
+
+    absent_h, half_h = _short_hours(absent_hours), _short_hours(half_day_hours)
+    if absent_h > half_h:
+        frappe.throw(_("The Absent limit must not be above the Half Day limit"))
+    extra = {k: v for k, v in extra.items() if k in EMPLOYEE_FILTERS + ("shift",) and v not in (None, "")}
+    rows = []
+    while True:
+        page = attendance_records(from_date, to_date, company, department, branch, employee, search, status="review:Half Day",
+            short_hours=max(absent_h, half_h), start=len(rows), page_length=500, **extra)["rows"]
+        rows += page
+        if len(page) < 500:
+            break
+    absent = [r.name for r in rows if flt(r.working_hours) < absent_h]
+    half = [r.name for r in rows if flt(r.working_hours) >= absent_h]
+    if cint(dry_run):
+        return {"absent": len(absent), "half_day": len(half)}
+    a = review(absent, "absent")["updated"] if absent else 0
+    h = review(half, "half_day")["updated"] if half else 0
+    return {"absent": a, "half_day": h}
