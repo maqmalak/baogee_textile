@@ -1,4 +1,5 @@
 import {
+  FileUp,
   PackagePlus,
   Store,
   Ticket,
@@ -695,6 +696,7 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
         { label: "Shift Schedules", to: "/hr/shift-schedules", icon: CalendarRange },
         { label: "Schedule Assignments", to: "/hr/shift-schedule-assignments", icon: CalendarClock },
         { label: "Roster", to: "/hr/roster", icon: LayoutGrid },
+        { label: "Data Import", to: "/hr/data-import", icon: FileUp },
         { label: "Attendance", to: "/hr/attendance", icon: CalendarCheck },
         { label: "Attendance Requests", to: "/hr/attendance-requests", icon: FileCheck2 },
         { label: "Checkins", to: "/hr/checkins", icon: LogIn },
@@ -785,6 +787,7 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
       items: [
         { label: "Bulk Salary Structure Assignment", to: "/payroll/bulk-salary-structure-assignment", icon: FileSignature },
         { label: "Payroll Entry", to: "/payroll/entries/new", icon: PlayCircle },
+        { label: "Data Import", to: "/hr/data-import?doctype=Additional%20Salary", icon: FileUp },
       ],
     },
     {

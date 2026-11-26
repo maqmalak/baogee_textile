@@ -120,7 +120,7 @@ export default function ExpenseClaimFormPage() {
 
   const { data: transitions, mutate: reloadTransitions } = useSWR<Transition[]>(
     name && doc ? ["wf", name, String(doc.modified)] : null,
-    () => postCall<Transition[]>("frappe.model.workflow.get_transitions", { doc: JSON.stringify(doc) }),
+    () => postCall<Transition[]>("baogee_textile.react_ui.workflow_transitions", { doc: JSON.stringify(doc) }),
   );
   const actions = useMemo(() => [...new Map((transitions ?? []).map((t) => [t.action, t])).values()], [transitions]);
   const { data: payments, mutate: reloadPayments } = useSWR(name && docstatus === 1 ? ["claim-pay", name] : null,

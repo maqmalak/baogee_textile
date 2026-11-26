@@ -119,8 +119,8 @@ function DocFormPageInner({ config }: { config: DocConfig }) {
 
   // Workflow: the transitions the current user may take from the document's state (none when no workflow).
   const { data: transitions, mutate: refreshTransitions } = useSWR(
-    !isNew && doc ? `wf-transitions:${config.doctype}:${routeName}:${(doc as Doc).modified}` : null,
-    () => postCall<{ action: string; next_state: string }[]>("frappe.model.workflow.get_transitions", { doc: JSON.stringify(doc) }).catch(() => []),
+    !isNew && doc && !config.single ? `wf-transitions:${config.doctype}:${routeName}:${(doc as Doc).modified}` : null,
+    () => postCall<{ action: string; next_state: string }[]>("baogee_textile.react_ui.workflow_transitions", { doc: JSON.stringify(doc) }).catch(() => []),
     { revalidateOnFocus: false },
   );
   const [wfBusy, setWfBusy] = useState<string | null>(null);

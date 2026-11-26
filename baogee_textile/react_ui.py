@@ -191,3 +191,15 @@ def get_chain(doctype: str, name: str, linked: int = 1) -> dict:
 	for b in blocks:
 		counts[b["kind"]] = counts.get(b["kind"], 0) + 1
 	return {"blocks": blocks, "counts": counts, "head": prev}
+
+
+@frappe.whitelist(methods=["POST"])
+def workflow_transitions(doc: str) -> list:
+	"""frappe.model.workflow.get_transitions, but [] when the DocType has no active workflow (frappe's raises
+	DoesNotExistError → a 404 and an error log on every form open)."""
+	from frappe.model.workflow import get_transitions, get_workflow_name
+
+	d = frappe.parse_json(doc)
+	if not d.get("doctype") or frappe.get_meta(d["doctype"]).issingle or not get_workflow_name(d["doctype"]):
+		return []
+	return get_transitions(doc)

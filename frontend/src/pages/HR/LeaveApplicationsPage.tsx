@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
-  CalendarOff, CalendarPlus2, CheckCircle2, Clock, ExternalLink, FileText, Loader2, Plane, Plus, Scale, Users2, XCircle,
+  BarChart3, CalendarOff, CalendarPlus2, CheckCircle2, Clock, ExternalLink, FileText, LayoutList, Loader2, Plane, Plus, Printer, Scale, Users2, XCircle,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { ChartCard } from "@/components/charts/chart-card";
@@ -11,19 +11,17 @@ import { SectionCard } from "@/components/common/section-card";
 import { StatusBadge } from "@/components/common/status-badge";
 import { KpiGrid, BarList } from "@/components/doc/dashboard-kit";
 import { FrappeDataTable, type ColumnDef } from "@/components/tables/data-table";
-import { FrappeForm } from "@/components/forms/frappe-form";
-import type { FormFieldMeta } from "@/components/forms/field-primitives";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import { CardPager, PageTabs, ViewToggle, useListView, usePageTab } from "@/components/common/view-switch";
 import { EmployeePhoto } from "@/components/hr/employee-photo";
 import { HrFilterBar, NameSelect, usePeriod, useHrDimensions } from "@/components/hr/period-filter";
 import { useHrInsights, useDebounced } from "@/hooks/useHrInsights";
-import { useDocMutations } from "@/hooks/useDoc";
 import { useCompanyContext } from "@/hooks/useCompanyContext";
 import { useEmployeeQueryFilter } from "@/hooks/useEmployeeQueryFilter";
 import { notifyDataChanged } from "@/hooks/useRealtime";
-import { humanizeError, postCall } from "@/services/frappe";
+import { getCall, humanizeError, postCall } from "@/services/frappe";
+import { printLeaveApplication } from "@/utils/leave-print";
 import { formatDate, todayISO } from "@/utils/dates";
 import { asNumber, cn } from "@/utils/cn";
 
@@ -49,75 +47,13 @@ const TYPE_COLORS = ["hsl(199 89% 48%)", "hsl(38 92% 50%)", "hsl(262 83% 58%)", 
 const strip = (d?: string) => (d ? d.replace(/ - [A-Z0-9]{2,6}$/, "").replace(/\s{2,}/g, " ") : "Not set");
 const fmtDays = (n: number) => `${asNumber(n).toLocaleString(undefined, { maximumFractionDigits: 1 })} d`;
 
-const LEAVE_FIELDS: FormFieldMeta[] = [
-  { fieldname: "employee", label: "Employee", fieldtype: "Link", options: "Employee", reqd: true },
-  { fieldname: "leave_type", label: "Leave Type", fieldtype: "Link", options: "Leave Type", reqd: true },
-  { fieldname: "from_date", label: "From Date", fieldtype: "Date", reqd: true },
-  { fieldname: "to_date", label: "To Date", fieldtype: "Date", reqd: true },
-  { fieldname: "cb", fieldtype: "Column Break" },
-  { fieldname: "half_day", label: "Half Day", fieldtype: "Check" },
-  { fieldname: "half_day_date", label: "Half Day Date", fieldtype: "Date" },
-  { fieldname: "leave_approver", label: "Leave Approver", fieldtype: "Link", options: "User" },
-  { fieldname: "posting_date", label: "Posting Date", fieldtype: "Date", reqd: true },
-  { fieldname: "sb", fieldtype: "Section Break" },
-  { fieldname: "description", label: "Reason", fieldtype: "Text" },
-];
-
-/** New leave application, saved as an Open draft for the approver. */
-function LeaveDialog({ open, onClose, onDone, company, employee }: { open: boolean; onClose: () => void; onDone: () => void; company?: string; employee?: string | null }) {
-  const [values, setValues] = useState<Record<string, any>>({});
-  const [saving, setSaving] = useState(false);
-  const [seeded, setSeeded] = useState(false);
-  const { createDoc } = useDocMutations("Leave Application");
-  if (open && !seeded) {
-    setSeeded(true);
-    setValues({ posting_date: todayISO(), from_date: todayISO(), to_date: todayISO(), status: "Open", employee: employee ?? undefined });
-  }
-  if (!open && seeded) setSeeded(false);
-  const fields = LEAVE_FIELDS.filter((f) => f.fieldname !== "half_day_date" || values.half_day);
-
-  const save = async () => {
-    const missing = fields.filter((f) => f.reqd && !values[f.fieldname]).map((f) => f.label);
-    if (missing.length) return toast.error(`Fill in: ${missing.join(", ")}`);
-    if (values.to_date < values.from_date) return toast.error("To Date can't be before From Date.");
-    setSaving(true);
-    try {
-      await createDoc({ ...values, company, status: "Open" });
-      toast.success("Leave application created");
-      notifyDataChanged();
-      onDone();
-      onClose();
-    } catch (e) {
-      toast.error(humanizeError(e));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const days = values.from_date && values.to_date ? Math.max(0, (new Date(values.to_date).getTime() - new Date(values.from_date).getTime()) / 86400000 + 1) : 0;
-  return (
-    <Dialog open={open} onClose={onClose} title="New Leave Application" description="Saved as Open — the approver approves or rejects it." size="lg">
-      <FrappeForm fields={fields} values={values} onChange={(f, v) => setValues((s) => ({ ...s, [f]: v }))} />
-      <div className="mt-5 flex items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">{days ? `${values.half_day ? days - 0.5 : days} calendar day${days === 1 ? "" : "s"} (holidays are excluded on save)` : ""}</span>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={() => void save()} loading={saving}>Create</Button>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
-
 /** Approve / reject = set the status, then submit (how ERPNext closes a leave application). */
 function useDecide(onDone: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
-  const { submitDoc } = useDocMutations("Leave Application");
   const decide = async (name: string, status: "Approved" | "Rejected") => {
     setBusy(`${name}:${status}`);
     try {
-      await postCall("frappe.client.set_value", { doctype: "Leave Application", name, fieldname: "status", value: status });
-      await submitDoc(name);
+      await postCall("baogee_textile.leave_tools.decide", { name, status });
       toast.success(`Leave ${status.toLowerCase()}`);
       notifyDataChanged();
       onDone();
@@ -161,6 +97,68 @@ function DecideButtons({ name, busy, decide }: { name: string; busy: string | nu
   );
 }
 
+const CARD_TONE: Record<string, string> = {
+  Open: "from-amber-500/15 border-amber-500/30",
+  Approved: "from-emerald-500/15 border-emerald-500/30",
+  Rejected: "from-rose-500/15 border-rose-500/30",
+  Cancelled: "from-slate-500/15 border-slate-500/30",
+};
+
+/** One application as a card: who, leave type, a date tile, days, reason, quick approve / reject / print. */
+function LeaveCard({ r, color, onOpen, busy, decide }: { r: Rec; color: string; onOpen: () => void; busy: string | null; decide: (n: string, s: "Approved" | "Rejected") => void }) {
+  const tone = CARD_TONE[r.status] ?? "from-primary/10 border-border";
+  const f = new Date(`${r.from_date}T00:00:00`);
+  const t = new Date(`${r.to_date}T00:00:00`);
+  const print = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const [doc, ctx] = await Promise.all([
+        getCall<Record<string, any>>("frappe.client.get", { doctype: "Leave Application", name: r.name }),
+        getCall<Record<string, any>>("baogee_textile.leave_tools.leave_context", { employee: r.employee, from_date: r.from_date, to_date: r.to_date, leave_type: r.leave_type, name: r.name }),
+      ]);
+      printLeaveApplication({ doc, ctx, approverLabel: r.leave_approver ?? "" });
+    } catch (err) { toast.error(humanizeError(err)); }
+  };
+  return (
+    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}
+      className={cn("group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg", tone.split(" ").pop())}>
+      <div className={cn("absolute inset-x-0 top-0 h-20 bg-gradient-to-b to-transparent", tone.split(" ")[0])} />
+      <span className="absolute inset-y-0 left-0 w-1" style={{ background: color }} />
+      <div className="relative flex items-start gap-3 p-4 pb-3">
+        <EmployeePhoto name={r.employee_name || r.employee} src={r.image} size="md" editable={false} className="ring-2 ring-background" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{r.employee_name || r.employee}</p>
+          <p className="truncate text-[11px] text-muted-foreground">{r.employee} · {r.designation || "—"}</p>
+          <p className="truncate text-[11px] text-muted-foreground">{strip(r.department)}</p>
+        </div>
+        <StatusBadge status={r.status} />
+      </div>
+      <div className="relative mx-4 flex items-center gap-3 rounded-xl bg-muted/40 px-3 py-2.5">
+        <div className="flex items-center gap-1.5">
+          <div className="w-11 rounded-lg bg-background text-center shadow-sm"><p className="rounded-t-lg py-0.5 text-[9px] font-semibold uppercase text-white" style={{ background: color }}>{f.toLocaleDateString("en-US", { month: "short" })}</p><p className="py-0.5 text-base font-bold tabular-nums">{f.getDate()}</p></div>
+          {r.to_date !== r.from_date && <>
+            <span className="text-muted-foreground">→</span>
+            <div className="w-11 rounded-lg bg-background text-center shadow-sm"><p className="rounded-t-lg py-0.5 text-[9px] font-semibold uppercase text-white" style={{ background: color }}>{t.toLocaleDateString("en-US", { month: "short" })}</p><p className="py-0.5 text-base font-bold tabular-nums">{t.getDate()}</p></div>
+          </>}
+        </div>
+        <div className="ms-auto text-right">
+          <p className="text-xl font-bold tabular-nums">{asNumber(r.total_leave_days)}<span className="text-xs font-normal text-muted-foreground"> d{r.half_day ? " ½" : ""}</span></p>
+          <p className="text-[11px] font-medium" style={{ color }}>{r.leave_type}</p>
+        </div>
+      </div>
+      <p className="relative line-clamp-2 min-h-[2.5rem] px-4 pt-2.5 text-xs text-muted-foreground">{r.description || "No reason given"}</p>
+      <div className="relative mt-auto flex items-center gap-2 border-t border-border/60 px-4 py-2 text-xs">
+        {r.status === "Open" && r.docstatus === 0 ? <DecideButtons name={r.name} busy={busy} decide={decide} />
+          : <span className="truncate text-muted-foreground">Posted {formatDate(r.posting_date, { day: "numeric", month: "short", year: undefined })}{r.leave_approver ? ` · ${r.leave_approver.split("@")[0]}` : ""}</span>}
+        <span role="button" tabIndex={0} onClick={print} onKeyDown={(e) => e.key === "Enter" && void print(e as any)}
+          className="ms-auto inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-primary opacity-80 hover:bg-primary/10 hover:opacity-100">
+          <Printer className="h-3.5 w-3.5" /> Print
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function LeaveApplicationsPage() {
   const navigate = useNavigate();
   const { company } = useCompanyContext();
@@ -173,7 +171,9 @@ export default function LeaveApplicationsPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "from_date", dir: "desc" });
-  const [creating, setCreating] = useState(false);
+  const [tab, setTab] = usePageTab([{ value: "insights", label: "Insights" }, { value: "applications", label: "Applications" }], employee ? "applications" : "insights");
+  const [view, setView] = useListView("leave-applications", "cards");
+  const newHref = `/hr/leave-applications/new${employee ? `?employee=${encodeURIComponent(employee)}` : ""}`;
 
   const filters = { from_date: period.from, to_date: period.to, company, department: dims.department, branch: dims.branch, employee, search, leave_type: leaveType };
   const { data: ov, isLoading: ovLoading, mutate: refreshOv } = useHrInsights<Overview>("leave_overview", filters);
@@ -196,6 +196,13 @@ export default function LeaveApplicationsPage() {
     void refreshOv();
   };
   const { busy, decide } = useDecide(refresh);
+  const typeColor = (t: string) => {
+    const i = (ov?.by_type ?? []).findIndex((x) => x.leave_type === t);
+    if (i >= 0) return TYPE_COLORS[i % TYPE_COLORS.length];
+    let h = 0;
+    for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return TYPE_COLORS[h % TYPE_COLORS.length];
+  };
 
   const s = useMemo(() => {
     const st = ov?.by_status ?? {};
@@ -274,7 +281,7 @@ export default function LeaveApplicationsPage() {
         actions={
           <div className="flex gap-2">
             <Link to="/hr/leave-allocations"><Button variant="outline" size="sm"><CalendarPlus2 className="h-4 w-4" /> Allocations</Button></Link>
-            <Button variant="primary" size="sm" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New Leave Application</Button>
+            <Button variant="create" size="sm" onClick={() => navigate(newHref)}><Plus className="h-4 w-4" /> New Leave Application</Button>
           </div>
         }
       />
@@ -283,6 +290,17 @@ export default function LeaveApplicationsPage() {
         <NameSelect doctype="Leave Type" value={leaveType} onChange={setLeaveType} placeholder="All leave types" />
       </HrFilterBar>
 
+      <PageTabs
+        tabs={[
+          { value: "insights", label: "Insights", icon: <BarChart3 className="h-4 w-4" /> },
+          { value: "applications", label: "Applications", icon: <LayoutList className="h-4 w-4" />, badge: (s.open.count ? `${s.open.count} pending` : (recs?.total ?? undefined)) },
+        ]}
+        value={tab}
+        onChange={setTab}
+        right={tab === "applications" ? <ViewToggle value={view} onChange={setView} /> : undefined}
+      />
+
+      {tab === "insights" && (<>
       <KpiGrid
         items={[
           { label: "Applications", value: ovLoading && !ov ? "…" : s.applications.toLocaleString(), icon: <CalendarOff className="h-4 w-4" />, tone: "sky" },
@@ -317,7 +335,7 @@ export default function LeaveApplicationsPage() {
         <SectionCard
           title="Waiting for approval"
           description={s.open.count ? `${s.open.count} open · earliest start first` : "Nothing pending"}
-          actions={s.open.count ? <button type="button" onClick={() => setStatus("Open")} className="text-xs font-medium text-primary hover:underline">See all</button> : undefined}
+          actions={s.open.count ? <button type="button" onClick={() => { setStatus("Open"); setTab("applications"); }} className="text-xs font-medium text-primary hover:underline">See all</button> : undefined}
         >
           <ul className="divide-y divide-border">
             {(ov?.pending ?? []).map((p) => (
@@ -418,6 +436,9 @@ export default function LeaveApplicationsPage() {
         )}
       </SectionCard>
 
+      </>)}
+
+      {tab === "applications" && (
       <Card className="p-0">
         <div className="flex flex-wrap gap-1 border-b border-border px-3 pt-3">
           {tabs.map((t) => (
@@ -438,6 +459,29 @@ export default function LeaveApplicationsPage() {
           ))}
         </div>
         <div className="p-3">
+          {view === "cards" ? (
+            <div className="space-y-3">
+              <input value={dims.search} onChange={(e) => dims.setSearch(e.target.value)} placeholder="Search employee…"
+                className="h-9 w-full max-w-sm rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" />
+              {isLoading && !recs ? (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-56 animate-pulse rounded-2xl bg-muted" />)}</div>
+              ) : (recs?.rows ?? []).length ? (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                  {(recs?.rows ?? []).map((r) => (
+                    <LeaveCard key={r.name} r={r} color={typeColor(r.leave_type)} busy={busy} decide={(n, st) => void decide(n, st)}
+                      onOpen={() => navigate(`/hr/leave-applications/${encodeURIComponent(r.name)}`)} />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3 py-16 text-center">
+                  <CalendarOff className="h-8 w-8 text-muted-foreground/60" />
+                  <p className="text-sm text-muted-foreground">No leave applications match this period and these filters.</p>
+                  <Button variant="create" size="sm" onClick={() => navigate(newHref)}><Plus className="h-4 w-4" /> New Leave Application</Button>
+                </div>
+              )}
+              <CardPager page={page} pageSize={pageSize} total={recs?.total ?? 0} onPage={setPage} />
+            </div>
+          ) : (
           <FrappeDataTable
             columns={columns}
             rows={recs?.rows ?? []}
@@ -478,11 +522,13 @@ export default function LeaveApplicationsPage() {
               sort,
               onSortChange: setSort,
             }}
+            onRowClick={(r) => navigate(`/hr/leave-applications/${encodeURIComponent(r.name)}`)}
           />
+          )}
         </div>
       </Card>
+      )}
 
-      <LeaveDialog open={creating} onClose={() => setCreating(false)} onDone={refresh} company={company} employee={employee} />
     </div>
   );
 }

@@ -14,6 +14,7 @@ const HrDepartmentsPage = lazy(() => import("@/pages/HR/DepartmentsPage").then((
 const HrDesignationsPage = lazy(() => import("@/pages/HR/DesignationsPage").then((m) => ({ default: m.default })));
 const HrBranchesPage = lazy(() => import("@/pages/HR/BranchesPage").then((m) => ({ default: m.default })));
 const HrAttendancePage = lazy(() => import("@/pages/HR/AttendancePage").then((m) => ({ default: m.default })));
+const LeaveApplicationFormPage = lazy(() => import("@/pages/HR/LeaveApplicationFormPage"));
 const HrLeaveApplicationsPage = lazy(() => import("@/pages/HR/LeaveApplicationsPage").then((m) => ({ default: m.default })));
 const HrLeaveAllocationsPage = lazy(() => import("@/pages/HR/LeaveAllocationsPage").then((m) => ({ default: m.default })));
 const HrHolidayListsPage = lazy(() => import("@/pages/HR/HolidayListsPage").then((m) => ({ default: m.default })));
@@ -23,6 +24,7 @@ const HrGratuityPage = lazy(() => import("@/pages/HR/GratuityPage").then((m) => 
 const PayrollSalaryComponentsPage = lazy(() => import("@/pages/Payroll/SalaryComponentsPage").then((m) => ({ default: m.default })));
 const PayrollSalaryStructuresPage = lazy(() => import("@/pages/Payroll/SalaryStructuresPage").then((m) => ({ default: m.default })));
 const PayrollSalaryStructureAssignmentsPage = lazy(() => import("@/pages/Payroll/SalaryStructureAssignmentsPage").then((m) => ({ default: m.default })));
+const DataImportPage = lazy(() => import("@/pages/Tools/DataImportPage"));
 const PayrollEntriesPage = lazy(() => import("@/pages/Payroll/PayrollEntriesPage"));
 const PayrollSalarySlipsPage = lazy(() => import("@/pages/Payroll/SalarySlipsPage").then((m) => ({ default: m.default })));
 const PayrollSalarySlipDetailPage = lazy(() => import("@/pages/Payroll/SalarySlipDetailPage").then((m) => ({ default: m.default })));
@@ -99,6 +101,7 @@ export function AppRoutes() {
         <Route path="hr/attendance-tool" element={<Suspense fallback={<FullPageLoader />}><HrAttendanceToolPage /></Suspense>} />
         <Route path="hr/leave-control-panel" element={<Suspense fallback={<FullPageLoader />}><HrLeaveControlPanelPage /></Suspense>} />
         <Route path="hr/holiday-list-assignment-tool" element={<Suspense fallback={<FullPageLoader />}><HrHolidayAssignmentToolPage /></Suspense>} />
+        <Route path="hr/data-import" element={<Suspense fallback={<FullPageLoader />}><DataImportPage /></Suspense>} />
         <Route path="hr/setup" element={<Suspense fallback={<FullPageLoader />}><HrSetupPage /></Suspense>} />
         {HR_DOC_ROUTES.flatMap(([path, which]) => [
           <Route key={path} path={path} element={<Suspense fallback={<FullPageLoader />}><HrDocPage which={which} /></Suspense>} />,
@@ -116,7 +119,7 @@ export function AppRoutes() {
         <Route path="hr/attendance/:name" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="attendance" form /></Suspense>} />
         <Route path="hr/roster" element={<Suspense fallback={<FullPageLoader />}><HrRosterPage /></Suspense>} />
         <Route path="hr/leave-applications" element={<Suspense fallback={<FullPageLoader />}><HrLeaveApplicationsPage /></Suspense>} />
-        <Route path="hr/leave-applications/:name" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="leaveApplication" form /></Suspense>} />
+        <Route path="hr/leave-applications/:name" element={<Suspense fallback={<FullPageLoader />}><LeaveApplicationFormPage /></Suspense>} />
         <Route path="hr/leave-allocations" element={<Suspense fallback={<FullPageLoader />}><HrLeaveAllocationsPage /></Suspense>} />
         <Route path="hr/holiday-lists" element={<Suspense fallback={<FullPageLoader />}><HrHolidayListsPage /></Suspense>} />
         <Route path="hr/holiday-lists/:name" element={<Suspense fallback={<FullPageLoader />}><HrHolidayListFormPage /></Suspense>} />

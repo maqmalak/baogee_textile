@@ -18,7 +18,7 @@ const SKIP = new Set([
 const ALIASES: Record<string, string> = {
   desktop: "/", help: "/help", "guides & videos": "/help/guides", hr: "/hr", payroll: "/payroll",
   "employee attendance tool": "/hr/attendance-tool", "bulk salary structure assignment": "/payroll/bulk-salary-structure-assignment",
-  "hr settings → salary loans": "/hr/settings",
+  "hr settings → salary loans": "/hr/settings", "data import": "/hr/data-import",
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/&amp;/g, "&").replace(/[:.]+$/, "").replace(/\s+/g, " ").trim();
