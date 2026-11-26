@@ -14,6 +14,9 @@ const HrDepartmentsPage = lazy(() => import("@/pages/HR/DepartmentsPage").then((
 const HrDesignationsPage = lazy(() => import("@/pages/HR/DesignationsPage").then((m) => ({ default: m.default })));
 const HrBranchesPage = lazy(() => import("@/pages/HR/BranchesPage").then((m) => ({ default: m.default })));
 const HrAttendancePage = lazy(() => import("@/pages/HR/AttendancePage").then((m) => ({ default: m.default })));
+const HrReportPage = lazy(() => import("@/pages/Reports/HrReportPage"));
+const HrReportsHubPage = lazy(() => import("@/pages/Reports/HrReportPage").then((m) => ({ default: m.HrReportsHubPage })));
+const SalaryStructureFormPage = lazy(() => import("@/pages/Payroll/SalaryStructureFormPage"));
 const LeaveApplicationFormPage = lazy(() => import("@/pages/HR/LeaveApplicationFormPage"));
 const HrLeaveApplicationsPage = lazy(() => import("@/pages/HR/LeaveApplicationsPage").then((m) => ({ default: m.default })));
 const HrLeaveAllocationsPage = lazy(() => import("@/pages/HR/LeaveAllocationsPage").then((m) => ({ default: m.default })));
@@ -154,6 +157,9 @@ export function AppRoutes() {
         <Route path="account" element={<Suspense fallback={<FullPageLoader />}><AccountProfilePage /></Suspense>} />
         <Route path="account/security" element={<ComingSoonPage title="Security" description="Password and two-factor authentication" />} />
 
+        <Route path="hr/reports" element={<Suspense fallback={<FullPageLoader />}><HrReportsHubPage /></Suspense>} />
+        <Route path="hr/reports/:slug" element={<Suspense fallback={<FullPageLoader />}><HrReportPage /></Suspense>} />
+        <Route path="payroll/salary-structures/:name" element={<Suspense fallback={<FullPageLoader />}><SalaryStructureFormPage /></Suspense>} />
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Route>
     </Routes>

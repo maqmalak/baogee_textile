@@ -739,6 +739,16 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
       ],
     },
     {
+      title: "Reports",
+      items: [
+        { label: "All HR Reports", to: "/hr/reports", icon: BarChart3 },
+        { label: "Monthly Attendance Sheet", to: "/hr/reports/monthly-attendance-sheet", icon: CalendarCheck },
+        { label: "Shift Attendance", to: "/hr/reports/shift-attendance", icon: CalendarClock },
+        { label: "Leave Balance", to: "/hr/reports/employee-leave-balance", icon: CalendarOff },
+        { label: "Leave Ledger", to: "/hr/reports/leave-ledger", icon: ListChecks },
+      ],
+    },
+    {
       title: "Setup",
       items: [
         { label: "HR Setup", to: "/hr/setup", icon: ListChecks },
@@ -796,6 +806,16 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
         { label: "Payroll Periods", to: "/payroll/periods", icon: CalendarRange },
         { label: "Income Tax Slabs", to: "/payroll/income-tax-slabs", icon: Percent },
         { label: "Tax Declarations", to: "/payroll/tax-declarations", icon: ShieldCheck },
+      ],
+    },
+    {
+      title: "Reports",
+      items: [
+        { label: "Salary Register", to: "/hr/reports/salary-register", icon: FileSpreadsheet },
+        { label: "Bank Remittance", to: "/hr/reports/bank-remittance", icon: Building },
+        { label: "Payments by Mode", to: "/hr/reports/salary-payments-based-on-payment-mode", icon: Wallet },
+        { label: "Income Tax Deductions", to: "/hr/reports/income-tax-deductions", icon: Percent },
+        { label: "All Payroll Reports", to: "/hr/reports", icon: BarChart3 },
       ],
     },
     {

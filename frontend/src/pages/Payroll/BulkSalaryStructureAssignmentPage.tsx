@@ -1,7 +1,7 @@
 /** Bulk Salary Structure Assignment in React: one salary structure for many employees from a date, with each
  * person's base and variable pay editable in the list. Same rules as the HRMS desk tool (backend: baogee_textile.bulk_tools). */
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Copy, FileSignature, Filter, Search, UsersRound, Wand2 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
@@ -32,8 +32,9 @@ type Pay = { base: string; variable: string };
 
 export default function BulkSalaryStructureAssignmentPage() {
   const { company } = useCompanyContext();
+  const [urlParams] = useSearchParams();
   const [v, setV] = useState({
-    salary_structure: "", from_date: todayISO(), income_tax_slab: "", payroll_payable_account: "",
+    salary_structure: urlParams.get("salary_structure") || "", from_date: todayISO(), income_tax_slab: "", payroll_payable_account: "",
     branch: "", department: "", designation: "", grade: "", employment_type: "",
   });
   const [defs, setDefs] = useState<Defaults | null>(null);

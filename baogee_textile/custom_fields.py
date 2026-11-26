@@ -129,9 +129,8 @@ def _build_custom_fields():
     add("Employee", "mm_gross_salary", "Gross Salary", "Currency", None, "mm_basic_salary")
     add("Employee", "mm_city", "City", "Data", None, "current_address")
     add("Employee", "mm_province", "Province", "Data", None, "mm_city")
-    add("Employee", "mm_qualification", "Qualification", "Data", None, "mm_import_remarks")
-    add("Employee", "mm_experience", "Experience", "Data", None, "mm_qualification")
-    add("Employee", "mm_old_site_remarks", "Old Site Remarks", "Data", None, "mm_experience", read_only=1)
+    # qualification / experience: the built-in Education and Previous Work Experience tables (employee_profile.py)
+    add("Employee", "mm_old_site_remarks", "Old Site Remarks", "Data", None, "mm_import_remarks", read_only=1)
     add("Salary Slip", "mm_legacy_sheet", "Old Salary Sheet", "Link", "Legacy Salary Sheet", "payroll_entry", read_only=1, no_copy=1,
         description="Half-monthly or monthly sheet from the old HR site this slip was imported from.")
 

@@ -9,6 +9,7 @@ export const DOC_ROUTES: Record<string, string> = {
   "Request for Quotation": "/import/rfqs/",
   "Purchase Order": "/import/purchase-orders/",
   "Leave Application": "/hr/leave-applications/",
+  "Salary Structure": "/payroll/salary-structures/",
   "Expense Claim": "/hr/expense-claims/",
   "Employee Advance": "/hr/advances/",
   "Bank": "/accounting/banks/",

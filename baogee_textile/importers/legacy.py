@@ -41,6 +41,8 @@ from datetime import datetime, timedelta
 import frappe
 from frappe.utils import cint, flt, getdate, now_datetime
 
+from baogee_textile.employee_profile import add_profile_rows
+
 COMPANY = "Bao Gee Textile"
 FEMALE = {"AMNA", "IQRA", "NIDA", "MOMNA", "VANEEZA", "AYESHA", "FATIMA", "SANA", "SADIA", "MARIA", "ZAINAB", "KIRAN", "RABIA",
 	"SAIMA", "NAZIA", "SHAZIA", "HINA", "MEHAK", "AQSA", "ALIZA", "ANAM", "ASMA", "BUSHRA", "FARAH", "HUMA", "IRAM", "JAVERIA",
@@ -301,7 +303,6 @@ def import_employees(hr, first_att, last_att, span, dry_run, log, plan):
 			"default_shift": _shift(e, shift_cache),
 			"mm_father_name_urdu": _s(e.get("fatherNameUrdu")) or None, "mm_gross_salary": flt(e.get("grossSalary")) or None,
 			"mm_city": _s(e.get("city")).title() or None, "mm_province": _s(e.get("province")).title() or None,
-			"mm_qualification": _s(e.get("qualification")) or None, "mm_experience": _s(e.get("experience")) or None,
 			"mm_old_site_remarks": _s(e.get("remarks"))[:140] or None,
 		}
 		dev = values["attendance_device_id"]
@@ -333,6 +334,8 @@ def import_employees(hr, first_att, last_att, span, dry_run, log, plan):
 				stats["updated"] += 1
 				if not dry_run:
 					doc.db_set(fill, update_modified=False)
+			if not dry_run:  # qualification / experience → built-in Education / Previous Work Experience tables
+				add_profile_rows(name, e.get("qualification"), e.get("experience"))
 			else:
 				stats["unchanged"] += 1
 			plan[name] = {"name": doc.employee_name, "department": fill.get("department") or doc.department,
@@ -352,6 +355,8 @@ def import_employees(hr, first_att, last_att, span, dry_run, log, plan):
 			"department": dept, "designation": desig, "mm_placeholder_data": 1,
 			"mm_import_remarks": "\n".join(remarks + ["Gender not on old site: guessed from the first name."]),
 			**{k: v for k, v in values.items() if v is not None},
+			"education": [{"qualification": _s(e.get("qualification"))}] if _s(e.get("qualification")) else [],
+			"external_work_history": [{"total_experience": _s(e.get("experience"))}] if _s(e.get("experience")) else [],
 		})
 		stats["created_left" if left else "created"] += 1
 		if remarks:

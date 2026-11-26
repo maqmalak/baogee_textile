@@ -138,8 +138,6 @@ const TABS: { key: string; label: string; fields: FormFieldMeta[] }[] = [
     fields: [
       { fieldname: "mm_father_name", label: "Father's Name", fieldtype: "Data" },
       { fieldname: "mm_father_name_urdu", label: "Father's Name (Urdu)", fieldtype: "Data" },
-      { fieldname: "mm_qualification", label: "Qualification", fieldtype: "Data" },
-      { fieldname: "mm_experience", label: "Experience", fieldtype: "Data" },
       { fieldname: "marital_status", label: "Marital Status", fieldtype: "Select", options: "\nSingle\nMarried\nDivorced\nWidowed" },
       { fieldname: "family_background", label: "Family Background", fieldtype: "Text" },
       cb("cb_personal"),

@@ -1,9 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import {
-  Award, Building2, Cake, CalendarCheck, CalendarDays, CalendarOff, CalendarPlus2, Clock3, GitBranch, IdCard,
-  LogIn, PartyPopper, ShieldCheck, TrendingUp, DoorOpen, Hourglass, ListChecks, Receipt, Sliders, UserCheck, UserMinus, UserPlus, Users2, Wallet, ArrowRight, Banknote, Tags,
-} from "lucide-react";
+import { Award, Cake, CalendarCheck, CalendarOff, PartyPopper, ListChecks, Receipt, UserCheck, UserMinus, UserPlus, Users2, ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { ChartCard } from "@/components/charts/chart-card";
 import { BarChart, DonutChart } from "@/components/charts/charts";
@@ -50,31 +47,6 @@ function daysToNext(iso?: string): number | null {
   if (next < t) next = new Date(t.getFullYear() + 1, m - 1, d);
   return Math.round((next.getTime() - t.getTime()) / 86400000);
 }
-
-const QUICK_LINKS: { label: string; to: string; icon: typeof Users2; tone: string }[] = [
-  { label: "Employees", to: "/hr/employees", icon: Users2, tone: "text-sky-600 bg-sky-500/10" },
-  { label: "Departments", to: "/hr/departments", icon: Building2, tone: "text-indigo-600 bg-indigo-500/10" },
-  { label: "Designations", to: "/hr/designations", icon: IdCard, tone: "text-violet-600 bg-violet-500/10" },
-  { label: "Branches", to: "/hr/branches", icon: GitBranch, tone: "text-teal-600 bg-teal-500/10" },
-  { label: "Shifts", to: "/hr/shifts", icon: Clock3, tone: "text-blue-600 bg-blue-500/10" },
-  { label: "Attendance", to: "/hr/attendance", icon: CalendarCheck, tone: "text-emerald-600 bg-emerald-500/10" },
-  { label: "Checkins", to: "/hr/checkins", icon: LogIn, tone: "text-cyan-600 bg-cyan-500/10" },
-  { label: "Leave Applications", to: "/hr/leave-applications", icon: CalendarOff, tone: "text-amber-600 bg-amber-500/10" },
-  { label: "Leave Allocations", to: "/hr/leave-allocations", icon: CalendarPlus2, tone: "text-orange-600 bg-orange-500/10" },
-  { label: "Leave Types", to: "/hr/leave-types", icon: Tags, tone: "text-lime-600 bg-lime-500/10" },
-  { label: "Holiday Lists", to: "/hr/holiday-lists", icon: CalendarDays, tone: "text-rose-600 bg-rose-500/10" },
-  { label: "Shift Assignments", to: "/hr/shift-assignments", icon: Clock3, tone: "text-slate-600 bg-slate-500/10" },
-  { label: "Expense Claims", to: "/hr/expense-claims", icon: Receipt, tone: "text-pink-600 bg-pink-500/10" },
-  { label: "Advances", to: "/hr/advances", icon: Wallet, tone: "text-fuchsia-600 bg-fuchsia-500/10" },
-  { label: "Gratuity", to: "/hr/gratuity", icon: Award, tone: "text-yellow-600 bg-yellow-500/10" },
-  { label: "Payroll", to: "/payroll", icon: Banknote, tone: "text-emerald-600 bg-emerald-500/10" },
-  { label: "Leave Policies", to: "/hr/leave-policies", icon: ShieldCheck, tone: "text-teal-600 bg-teal-500/10" },
-  { label: "Promotions", to: "/hr/promotions", icon: TrendingUp, tone: "text-indigo-600 bg-indigo-500/10" },
-  { label: "Separations", to: "/hr/separations", icon: DoorOpen, tone: "text-rose-600 bg-rose-500/10" },
-  { label: "Overtime", to: "/payroll/overtime-types", icon: Hourglass, tone: "text-violet-600 bg-violet-500/10" },
-  { label: "HR Setup", to: "/hr/setup", icon: ListChecks, tone: "text-primary bg-primary/10" },
-  { label: "HR Settings", to: "/hr/settings", icon: Sliders, tone: "text-slate-600 bg-slate-500/10" },
-];
 
 function PersonRow({ e, right }: { e: Emp; right: ReactNode }) {
   return (
@@ -399,20 +371,6 @@ export default function HRHomePage() {
           </ul>
         </SectionCard>
       </div>
-
-      {/* Everything HR */}
-      <SectionCard title="HR workspace" description="Every HR screen, one click away">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          {QUICK_LINKS.map((q) => (
-            <Link key={q.to} to={q.to} className="group flex flex-col items-center gap-2 rounded-lg border border-transparent p-3 text-center transition-colors hover:border-border hover:bg-accent/50">
-              <span className={cn("flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-110", q.tone)}>
-                <q.icon className="h-5 w-5" />
-              </span>
-              <span className="text-xs font-medium">{q.label}</span>
-            </Link>
-          ))}
-        </div>
-      </SectionCard>
     </div>
   );
 }

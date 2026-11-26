@@ -511,7 +511,8 @@ export async function fetchReportResult(reportName: string, filters: Record<stri
     report_name: reportName,
     filters: JSON.stringify(filters),
   });
-  const raw = initial.message ?? initial;
+  // some reports return their own `message` field next to `result`, so only unwrap when there is no result here
+  const raw = (initial.result || initial.columns ? initial : initial.message ?? initial) as RawQueryReportResponse;
   if (raw.result) return raw as QueryReportResult;
 
   let docName = raw.doc?.name;
@@ -560,7 +561,7 @@ export async function fetchReportResult(reportName: string, filters: Record<stri
     report_name: reportName,
     filters: JSON.stringify(filters),
   });
-  return (final.message ?? final) as QueryReportResult;
+  return (final.result || final.columns ? final : final.message ?? final) as QueryReportResult;
 }
 
 /**

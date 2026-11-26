@@ -3,3 +3,4 @@
 [post_model_sync]
 baogee_textile.patches.drop_rest_day_and_employment_nature
 baogee_textile.patches.permanent_type_and_loan_types
+baogee_textile.patches.qualification_experience_to_builtin_tables
