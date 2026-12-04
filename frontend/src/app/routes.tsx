@@ -38,6 +38,7 @@ const HelpPage = lazy(() => import("@/pages/Help/HelpPage").then((m) => ({ defau
 const HrEmployeeAdvanceFormPage = lazy(() => import("@/pages/HR/EmployeeAdvanceFormPage"));
 const HrDocPage = lazy(() => import("@/pages/HR/HrDocPage"));
 const HrShiftsOverviewPage = lazy(() => import("@/pages/HR/ShiftsOverviewPage"));
+const HrShiftTypesPage = lazy(() => import("@/pages/HR/ShiftTypesPage"));
 const HrShiftAssignmentToolPage = lazy(() => import("@/pages/HR/ShiftAssignmentToolPage"));
 const HrAttendanceToolPage = lazy(() => import("@/pages/HR/AttendanceToolPage"));
 const HrLeaveControlPanelPage = lazy(() => import("@/pages/HR/LeaveControlPanelPage"));
@@ -106,8 +107,9 @@ export function AppRoutes() {
         <Route path="hr/holiday-list-assignment-tool" element={<Suspense fallback={<FullPageLoader />}><HrHolidayAssignmentToolPage /></Suspense>} />
         <Route path="hr/data-import" element={<Suspense fallback={<FullPageLoader />}><DataImportPage /></Suspense>} />
         <Route path="hr/setup" element={<Suspense fallback={<FullPageLoader />}><HrSetupPage /></Suspense>} />
+        <Route path="hr/shift-types" element={<Suspense fallback={<FullPageLoader />}><HrShiftTypesPage /></Suspense>} />
         {HR_DOC_ROUTES.flatMap(([path, which]) => [
-          <Route key={path} path={path} element={<Suspense fallback={<FullPageLoader />}><HrDocPage which={which} /></Suspense>} />,
+          ...(path === "hr/shift-types" ? [] : [<Route key={path} path={path} element={<Suspense fallback={<FullPageLoader />}><HrDocPage which={which} /></Suspense>} />]),
           <Route key={`${path}/:name`} path={`${path}/:name`} element={<Suspense fallback={<FullPageLoader />}><HrDocPage which={which} form /></Suspense>} />,
         ])}
         <Route path="hr/employees" element={<Suspense fallback={<FullPageLoader />}><HrEmployeesPage /></Suspense>} />

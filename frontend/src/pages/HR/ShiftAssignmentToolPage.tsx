@@ -1,6 +1,7 @@
 /** Shift Assignment Tool in React: assign a shift or a shift schedule to many employees at once, or approve / reject
  * draft shift requests in bulk. Same rules as the HRMS desk tool (backend: baogee_textile.bulk_tools). */
 import { useEffect, useMemo, useState } from "react";
+import useSWR from "swr";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { CalendarClock, CalendarRange, Check, Filter, Inbox, Repeat, Search, UsersRound, X } from "lucide-react";
@@ -15,28 +16,73 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCompanyContext } from "@/hooks/useCompanyContext";
 import { notifyDataChanged } from "@/hooks/useRealtime";
-import { humanizeError, postCall } from "@/services/frappe";
+import { getCall, humanizeError, postCall } from "@/services/frappe";
 import { formatDate, todayISO } from "@/utils/dates";
 import { cn } from "@/utils/cn";
 
 const M = "baogee_textile.bulk_tools";
+
+const count = (doctype: string, filters: Record<string, unknown> = {}) =>
+  getCall<number>("frappe.client.get_count", { doctype, filters: JSON.stringify(filters) });
+
+/** The three actions as tiles in the selected theme colour: the chosen one filled, the others tinted. */
+function ActionTabs({ value, onChange }: { value: Action; onChange: (a: Action) => void }) {
+  const { data: n } = useSWR("shift-tool-counts", async () => {
+    const [types, schedules, requests] = await Promise.all([
+      count("Shift Type"), count("Shift Schedule"), count("Shift Request", { docstatus: 0, status: "Draft" }),
+    ]);
+    return { types, schedules, requests };
+  }, { revalidateOnFocus: false });
+  const tabs: { key: Action; icon: typeof CalendarClock; title: string; text: string; badge?: string }[] = [
+    { key: "Assign Shift", icon: CalendarClock, title: "Assign shift", text: "One shift type for many employees from a date", badge: n ? `${n.types} shift types` : undefined },
+    { key: "Assign Shift Schedule", icon: CalendarRange, title: "Assign shift schedule", text: "A rotating pattern of shifts for each day of a period", badge: n ? `${n.schedules} schedules` : undefined },
+    { key: "Process Shift Requests", icon: Repeat, title: "Process shift requests", text: "Approve or reject the requests waiting for a decision", badge: n ? `${n.requests} waiting` : undefined },
+  ];
+  return (
+    <div role="tablist" className="grid gap-3 sm:grid-cols-3">
+      {tabs.map((tb) => {
+        const on = value === tb.key;
+        return (
+          <button key={tb.key} type="button" role="tab" aria-selected={on} onClick={() => onChange(tb.key)}
+            className={cn("group relative flex items-start gap-3 overflow-hidden rounded-2xl border p-4 text-left transition",
+              on ? "border-primary bg-primary text-primary-foreground shadow-lg shadow-primary/25"
+                : "border-primary/15 bg-primary/5 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-primary/10 hover:shadow-md")}>
+            {on && <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-black/10" />}
+            <span className={cn("relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl ring-1 ring-inset transition",
+              on ? "bg-white/20 ring-white/30" : "bg-primary text-primary-foreground shadow-md ring-white/25 group-hover:scale-105")}>
+              <span aria-hidden className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-white/0" />
+              <tb.icon className="relative h-5 w-5" />
+            </span>
+            <span className="relative min-w-0 flex-1">
+              <span className="flex items-center justify-between gap-2">
+                <span className="truncate font-semibold">{tb.title}</span>
+                {tb.badge && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums",
+                  on ? "bg-white/20" : tb.key === "Process Shift Requests" && n?.requests ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary")}>{tb.badge}</span>}
+              </span>
+              <span className={cn("mt-0.5 block text-xs", on ? "text-primary-foreground/80" : "text-muted-foreground")}>{tb.text}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 type Action = "Assign Shift" | "Assign Shift Schedule" | "Process Shift Requests";
 interface EmpRow { employee: string; employee_name: string; branch?: string; department?: string; default_shift?: string; current_shift?: string; current_from?: string; current_to?: string }
 interface ReqRow { name: string; employee: string; employee_name: string; shift_type: string; from_date: string; to_date?: string }
 
 export default function ShiftAssignmentToolPage() {
   const { company } = useCompanyContext();
-  // ?action=schedule / ?action=requests (menu links) open that tab
+  // ?action=schedule / ?action=requests (menu links) open that tab; ?shift_type= preselects the shift
   const [params] = useSearchParams();
   const [action, setAction] = useState<Action>(() => {
     const a = params.get("action");
     return a === "schedule" ? "Assign Shift Schedule" : a === "requests" ? "Process Shift Requests" : "Assign Shift";
   });
   const [v, setV] = useState({
-    shift_type: "", shift_schedule: "", status: "Active", start_date: todayISO(), end_date: "", shift_location: "",
+    shift_type: params.get("shift_type") ?? "", shift_schedule: "", status: "Active", start_date: todayISO(), end_date: "", shift_location: "",
     branch: "", department: "", designation: "", grade: "", employment_type: "",
     shift_type_filter: "", approver: "", from_date: "", to_date: "",
   });
@@ -109,13 +155,7 @@ export default function ShiftAssignmentToolPage() {
         subtitle="Give many employees a shift or a rotating schedule in one go, or clear the shift requests waiting for a decision"
         actions={<Link to="/hr/shifts"><Button variant="outline" size="sm">Shifts overview</Button></Link>} />
 
-      <Tabs value={action} onValueChange={(a) => { setAction(a as Action); sel.clear(); setRows([]); }}>
-        <TabsList>
-          <TabsTrigger value="Assign Shift"><CalendarClock className="me-1.5 h-4 w-4" />Assign shift</TabsTrigger>
-          <TabsTrigger value="Assign Shift Schedule"><CalendarRange className="me-1.5 h-4 w-4" />Assign shift schedule</TabsTrigger>
-          <TabsTrigger value="Process Shift Requests"><Repeat className="me-1.5 h-4 w-4" />Process shift requests</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <ActionTabs value={action} onChange={(a) => { setAction(a); sel.clear(); setRows([]); }} />
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {!isReq ? (
