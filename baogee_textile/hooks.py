@@ -15,6 +15,10 @@ after_migrate = "baogee_textile.setup.after_migrate"
 
 # The React HR & Payroll app in production: one page (www/baogee.html) for every /baogee/* route.
 website_route_rules = [{"from_route": "/baogee/<path:app_path>", "to_route": "baogee"}]
+# Links typed without the prefix (/hr, /payroll/…) open the React app instead of Frappe's 404 page.
+website_redirects = [
+	{"source": r"/(hr|payroll)(/.*)?", "target": r"/baogee/\1\2", "redirect_http_status": 302, "forward_query_parameters": True},
+]
 
 # Salary loans (baogee_textile.loans): eligibility on save, policy enforced on submit, instalments when paid out.
 doc_events = {
