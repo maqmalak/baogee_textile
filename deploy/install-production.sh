@@ -49,6 +49,7 @@ BIOMETRIC_BRANCH="${BIOMETRIC_BRANCH:-main}"
 APP_REPO="${APP_REPO:-https://github.com/maqmalak/baogee_textile.git}"   # baogee_textile
 APP_BRANCH="${APP_BRANCH:-main}"
 RESTORE_DIR="${RESTORE_DIR:-}"               # a folder made by export-data.sh: restore its data into the new site
+FORCE_RESTORE="${FORCE_RESTORE:-0}"          # 1 = restore RESTORE_DIR even into a site restored before (live site: backed up first)
 
 PYTHON_VERSION="${PYTHON_VERSION:-3.14}"
 NODE_VERSION="${NODE_VERSION:-24}"
@@ -337,8 +338,16 @@ for conf in config/redis_cache.conf config/redis_queue.conf; do
 done
 for _ in 1 2 3 4 5 6 7 8 9 10; do redis-cli -p "$(awk '$1=="port"{print $2}' config/redis_cache.conf)" ping >/dev/null 2>&1 && break; sleep 1; done
 
-if [ -n "$RESTORE_DIR" ] && [ ! -f "sites/${SITE}/.restored" ]; then
+if [ -n "$RESTORE_DIR" ] && [ -f "sites/${SITE}/.restored" ] && [ "$FORCE_RESTORE" != "1" ]; then
+	warn "sites/${SITE} was restored before — RESTORE_DIR skipped. To replace its data: FORCE_RESTORE=1 (it is backed up first)."
+fi
+if [ -n "$RESTORE_DIR" ] && { [ ! -f "sites/${SITE}/.restored" ] || [ "$FORCE_RESTORE" = "1" ]; }; then
 	step "Restore data from ${RESTORE_DIR}"
+	if [ -f "sites/${SITE}/.restored" ] || [ "$FORCE_RESTORE" = "1" ]; then
+		# a live site: keep what it holds now, so the restore can be undone
+		bench --site "$SITE" backup --with-files --compress
+		info "current data of ${SITE} backed up to sites/${SITE}/private/backups (newest files) before the restore"
+	fi
 	pick() { find "$RESTORE_DIR" -maxdepth 1 -name "$1" | sort | tail -1; }
 	DB_FILE="$(pick '*-database.sql.gz')"; [ -n "$DB_FILE" ] || DB_FILE="$(pick '*-database.sql')"
 	# files come as .tgz (backup --compress) or .tar

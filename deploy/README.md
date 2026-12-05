@@ -19,6 +19,20 @@ One Frappe site serves everything. Desk and the React apps share the login, the 
 | `backup.sh` | production server (cron) | Nightly backup with files, kept 14 days; copies off the server when `REMOTE` is set. |
 | `patches/biometric_sync-local.patch` | fallback only | The same changes as the fork, for a server that fetches the original biometric_sync (`BIOMETRIC_REPO=https://github.com/SafdarAliGit/biometric_sync`). |
 
+## Replace production's data with the development site's (site already live)
+
+1. Development machine: `bash apps/baogee_textile/deploy/export-data.sh`, then copy the folder with the `rsync` it prints.
+   Push the app first (`git -C apps/baogee_textile push origin main`): the data needs the code it was made with.
+2. Server — the installer updates the apps, builds the React apps, **backs up the live site**, restores, migrates and restarts:
+   ```bash
+   cd ~/frappe-bench/apps/baogee_textile/deploy && git pull
+   FORCE_RESTORE=1 APT_UPGRADE=0 RESTORE_DIR=~/baogee-data-<date> SITE=<domain> LETSENCRYPT_EMAIL=you@yourdomain.com bash install-production.sh
+   ```
+   Everything entered on production since the last restore is replaced (the pre-restore backup is in
+   `sites/<domain>/private/backups`). Administrator gets this server's password again (secrets file).
+3. Only one place reads the gate machines: turn automatic sync off on the development site (step 7 below).
+4. Delete the data folder from both machines.
+
 ## Steps
 
 1. **Commit and push the app** so the server can fetch it: `git -C apps/baogee_textile push origin main`.
@@ -37,7 +51,7 @@ One Frappe site serves everything. Desk and the React apps share the login, the 
    the machines (the installer tests each one; open the factory router's port forwarding to the server's IP if not).
 8. **Delete the data folder** from both machines; it holds the site's encryption key and stored secrets.
 
-Options (environment variables): `SITE`, `EXTRA_DOMAINS`, `APT_UPGRADE=0` (server already in use), `SSL=0`, `BENCH_NAME`,
+Options (environment variables): `SITE`, `EXTRA_DOMAINS`, `APT_UPGRADE=0` (server already in use), `SSL=0`, `FORCE_RESTORE=1` (restore into a site restored before), `BENCH_NAME`,
 `ENABLE_UFW=0`, and the pinned versions (`FRAPPE_BRANCH`, `ERPNEXT_BRANCH`, `HRMS_BRANCH`/`HRMS_REF`), `BIOMETRIC_REPO`/`BIOMETRIC_BRANCH`.
 The script can be re-run; it pulls the latest pushed baogee_textile and biometric_sync and rebuilds the React apps every time.
 
