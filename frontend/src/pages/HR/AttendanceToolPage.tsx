@@ -2,9 +2,10 @@
  * that came from a leave application, and (second tab) review the punch-based days tagged for HR.
  * Same rules as the HRMS desk tool; backend baogee_textile.bulk_tools.attendance_*. */
 import { useEffect, useMemo, useState } from "react";
+import useSWR from "swr";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { CalendarCheck, CalendarRange, ClipboardCheck, ExternalLink, Filter, Hourglass, LogOut, Search, ShieldCheck, UserCheck, UsersRound } from "lucide-react";
+import { CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ExternalLink, Filter, Hourglass, LogOut, Search, ShieldCheck, UserCheck } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { Panel } from "@/components/hr/form-kit";
 import {
@@ -17,15 +18,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ThemeTabs, type ThemeTab } from "@/components/hr/theme-tabs";
 import { useCompanyContext } from "@/hooks/useCompanyContext";
 import { useHrInsights } from "@/hooks/useHrInsights";
 import { notifyDataChanged } from "@/hooks/useRealtime";
-import { humanizeError, postCall } from "@/services/frappe";
-import { formatDate, todayISO } from "@/utils/dates";
+import { getCall, humanizeError, postCall } from "@/services/frappe";
+import { formatDate, startOfMonthISO, todayISO } from "@/utils/dates";
 import { cn } from "@/utils/cn";
 import { HourRules, reviewTags } from "./AttendancePage";
 import { EmployeeDaysTab } from "./AttendanceEmployeeDays";
+import { RegisterTab } from "./AttendanceRegister";
 
 const M = "baogee_textile.bulk_tools";
 const STATUSES = ["Present", "Absent", "Half Day", "Work From Home", "On Leave"] as const;
@@ -50,10 +52,37 @@ const time = (dt?: string) => (dt ? String(dt).slice(11, 16) : "");
 const attUrl = (n: string) => `/hr/attendance/${encodeURIComponent(n)}`;
 const savedShort = () => { try { const v = Number(localStorage.getItem("baogee.attendance.shortHours")); return v > 0 && v <= 24 ? v : 4; } catch { return 4; } };
 
+const count = (doctype: string, filters: unknown) =>
+  getCall<number>("frappe.client.get_count", { doctype, filters: JSON.stringify(filters) });
+
+type ToolTab = "mark" | "days" | "employee" | "review";
+
+/** The four ways in, as compact theme-coloured tabs. */
+function ToolTabs({ value, onChange }: { value: ToolTab; onChange: (t: ToolTab) => void }) {
+  const { company } = useCompanyContext();
+  const { data: n } = useSWR(company ? ["attendance-tool-counts", company] : null, async () => {
+    const today = todayISO();
+    const [marked, absent, review] = await Promise.all([
+      count("Attendance", { company, attendance_date: today, docstatus: 1 }),
+      count("Attendance", [["company", "=", company], ["attendance_date", "between", [startOfMonthISO(), today]], ["docstatus", "=", 1], ["status", "=", "Absent"]]),
+      count("Attendance", [["company", "=", company], ["docstatus", "=", 1], ["_user_tags", "like", "%Check-out Missing%"]]),
+    ]);
+    return { marked, absent, review };
+  }, { revalidateOnFocus: false });
+  const tabs: ThemeTab<ToolTab>[] = [
+    { key: "mark", icon: UserCheck, title: "Mark attendance", text: "One day, many employees", badge: n ? `${n.marked} today` : undefined },
+    { key: "days", icon: CalendarDays, title: "Tick days", text: "Tick Present, untick Absent", badge: n ? `${n.absent} absent` : undefined, warn: Boolean(n?.absent) },
+    { key: "employee", icon: CalendarRange, title: "One employee", text: "A range of days for one person" },
+    { key: "review", icon: ClipboardCheck, title: "Review punches", text: "Waiting for an HR decision", badge: n ? `${n.review} waiting` : undefined, warn: Boolean(n?.review) },
+  ];
+  return <ThemeTabs tabs={tabs} value={value} onChange={onChange} />;
+}
+
 export default function AttendanceToolPage() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "review" ? "review" : params.get("tab") === "employee" ? "employee" : "mark";
-  const setTab = (t: string) => setParams((p) => { const n = new URLSearchParams(p); if (t === "mark") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
+  const raw = params.get("tab");
+  const tab: ToolTab = raw === "review" || raw === "employee" || raw === "days" ? raw : "mark";
+  const setTab = (t: ToolTab) => setParams((p) => { const n = new URLSearchParams(p); if (t === "mark") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
   return (
     <div className="space-y-5">
       <PageHeader title="Employee Attendance Tool" icon={<CalendarCheck className="h-5 w-5" />}
@@ -62,14 +91,8 @@ export default function AttendanceToolPage() {
           <Link to="/hr/attendance"><Button variant="outline" size="sm">Attendance</Button></Link>
           <a href="/desk/employee-attendance-tool" target="_blank" rel="noreferrer"><Button variant="ghost" size="sm"><ExternalLink className="h-4 w-4" /> Desk tool</Button></a>
         </>} />
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="mark"><UserCheck className="me-1.5 h-4 w-4" />Mark attendance</TabsTrigger>
-          <TabsTrigger value="employee"><CalendarRange className="me-1.5 h-4 w-4" />One employee, many days</TabsTrigger>
-          <TabsTrigger value="review"><ClipboardCheck className="me-1.5 h-4 w-4" />Review punches (HR)</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      {tab === "mark" ? <MarkTab /> : tab === "employee" ? <EmployeeDaysTab initialEmployee={params.get("employee") || ""} /> : <ReviewTab />}
+      <ToolTabs value={tab} onChange={setTab} />
+      {tab === "mark" ? <MarkTab /> : tab === "days" ? <RegisterTab /> : tab === "employee" ? <EmployeeDaysTab initialEmployee={params.get("employee") || ""} /> : <ReviewTab />}
     </div>
   );
 }
@@ -213,14 +236,11 @@ function MarkTab() {
       <section className="surface rounded-2xl">
         <header className="flex flex-col gap-3 border-b px-5 py-4 lg:flex-row lg:items-center dark:border-white/10">
           <div className="flex flex-1 flex-wrap items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><UsersRound className="h-4.5 w-4.5" /></span>
-            <Tabs value={list} onValueChange={(l) => switchList(l as List)}>
-              <TabsList>
-                <TabsTrigger value="unmarked">Not marked <Badge variant="warning" className="ms-1.5">{data.unmarked.length}</Badge></TabsTrigger>
-                <TabsTrigger value="marked">Marked <Badge variant="success" className="ms-1.5">{data.marked.length}</Badge></TabsTrigger>
-                {data.half_day.length > 0 && <TabsTrigger value="half_day">Half day from leave <Badge variant="info" className="ms-1.5">{data.half_day.length}</Badge></TabsTrigger>}
-              </TabsList>
-            </Tabs>
+            <ThemeTabs value={list} onChange={switchList} tabs={[
+              { key: "unmarked", icon: Hourglass, title: "Not marked", badge: String(data.unmarked.length), warn: data.unmarked.length > 0 },
+              { key: "marked", icon: UserCheck, title: "Marked", badge: String(data.marked.length) },
+              ...(data.half_day.length ? [{ key: "half_day" as List, icon: CalendarRange, title: "Half day from leave", badge: String(data.half_day.length), warn: true }] : []),
+            ]} />
             {picked.length > 0 && <Badge variant="primary">{picked.length} selected</Badge>}
           </div>
           <div className="relative lg:w-60">

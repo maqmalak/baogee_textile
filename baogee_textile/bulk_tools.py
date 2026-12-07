@@ -721,3 +721,111 @@ def employee_mark_days(values, dates) -> dict:
 		return new.name
 
 	return {"doctype": "Attendance", **_run(dates, lambda d: str(d), mark)}
+
+
+# ---------------------------------------------------------------------------------------------- tick register
+# Many employees × many days (Attendance Tool, "Tick days" tab), for days the punch machines missed: a ticked day is
+# Present, an unticked one Absent. Only the cells HR changed are sent back.
+
+REGISTER_MAX_DAYS = 31
+PRESENT_LIKE = ("Present", "Work From Home", "Half Day")
+
+
+@frappe.whitelist(methods=["POST"])
+def register_days(values, filters=None) -> dict:
+	"""Active employees (same filters as the Mark tab) with their attendance for each day from_date..to_date."""
+	from hrms.utils.holiday_list import get_holiday_dates_between_range
+
+	v = _att_values(values)
+	raw = _load(values)
+	start, end = getdate(raw.get("from_date")), min(getdate(raw.get("to_date")), getdate())
+	if start > end:
+		return {"days": [], "employees": []}
+	if (end - start).days >= REGISTER_MAX_DAYS:
+		frappe.throw(_("Choose at most {0} days.").format(REGISTER_MAX_DAYS))
+	days = []
+	d = start
+	while d <= end:
+		days.append(str(d))
+		d = add_days(d, 1)
+
+	emp_filters = [["Employee", "status", "=", "Active"], ["Employee", "date_of_joining", "<=", end]]
+	for f in ("company", "branch", "department", "designation", "grade", "employment_type"):
+		if v[f]:
+			emp_filters.append(["Employee", f, "=", v[f]])
+	employees = frappe.get_list("Employee", filters=emp_filters + _filters(filters), limit_page_length=0, order_by="employee_name asc",
+		fields=["name as employee", "employee_name", "department", "designation", "default_shift", "date_of_joining", "relieving_date"])
+	if v.shift_filter:
+		current = _current_shifts([e.employee for e in employees], end)
+		employees = [e for e in employees if (current.get(e.employee) or (e.default_shift,))[0] == v.shift_filter]
+	if not employees:
+		return {"days": days, "employees": []}
+
+	cells: dict = {}
+	for a in frappe.get_all("Attendance", limit_page_length=0,
+			filters={"attendance_date": ("between", [start, end]), "docstatus": ("<", 2), "employee": ("in", [e.employee for e in employees])},
+			fields=["name", "employee", "attendance_date", "status", "docstatus", "leave_type", "mm_provisional", "in_time"]):
+		cells.setdefault(a.employee, {})[str(a.attendance_date)] = {
+			"name": a.name, "status": a.status, "draft": int(a.docstatus == 0), "provisional": cint(a.mm_provisional),
+			"leave_type": a.leave_type, "punched": int(bool(a.in_time))}
+
+	holidays: dict = {}  # holiday list → set of dates
+	for e in employees:
+		hl = _holiday_list_of(e.employee, end) or ""
+		if hl not in holidays:
+			try:
+				holidays[hl] = sorted(str(x) for x in get_holiday_dates_between_range(e.employee, start, end, raise_exception_for_holiday_list=False))
+			except Exception:
+				holidays[hl] = []
+		e.holidays = holidays[hl]
+		e.cells = cells.get(e.employee, {})
+		e.date_of_joining = str(e.date_of_joining) if e.date_of_joining else None
+		e.relieving_date = str(e.relieving_date) if e.relieving_date else None
+	return {"days": days, "employees": employees}
+
+
+@frappe.whitelist(methods=["POST"])
+def register_save(values, changes) -> dict:
+	"""changes: [{employee, date, present}] — create Present for a day with no attendance, or switch a submitted
+	day between Present and Absent (same record; flagged HR-reviewed with a comment, like the Attendance review)."""
+	_att_values(values)
+	if not frappe.has_permission("Attendance", "write"):
+		frappe.throw(_("You are not allowed to change attendance."), frappe.PermissionError)
+	changes = _batch(changes)
+	today = getdate()
+
+	def save(c):
+		employee, date, present = c.get("employee"), getdate(c.get("date")), bool(c.get("present"))
+		if date > today:
+			frappe.throw(_("Attendance cannot be marked for a future date."))
+		status = "Present" if present else "Absent"
+		a = frappe.db.get_value("Attendance", {"employee": employee, "attendance_date": date, "docstatus": ("<", 2)},
+			["name", "status", "docstatus", "leave_type", "mm_provisional"], as_dict=True)
+		if not a:
+			if not present:
+				return None
+			emp = frappe.db.get_value("Employee", employee, ["company", "default_shift"], as_dict=True)
+			shift = (_current_shifts([employee], date).get(employee) or (emp.default_shift,))[0]
+			doc = frappe.get_doc({"doctype": "Attendance", "employee": employee, "attendance_date": date, "status": status,
+				"company": emp.company, "shift": shift or None})
+			if doc.meta.has_field("mm_reviewed"):
+				doc.mm_reviewed = 1
+			doc.insert()
+			doc.submit()
+			doc.add_comment("Info", _("Marked Present by hand (Attendance Tool, tick days)"))
+			return doc.name
+		if a.docstatus != 1:
+			frappe.throw(_("{0} is a draft — open it to submit or delete it.").format(a.name))
+		if cint(a.mm_provisional):
+			frappe.throw(_("{0} is today's check-in (provisional); it is already Present.").format(a.name))
+		if a.status == "On Leave" or a.leave_type:
+			frappe.throw(_("{0} is leave ({1}) — change it from the leave application.").format(a.name, a.leave_type or a.status))
+		if a.status == status or (present and a.status in PRESENT_LIKE):
+			return a.name
+		frappe.db.set_value("Attendance", a.name, {"status": status, "half_day_status": None, "modify_half_day_status": 0,
+			**({"mm_reviewed": 1} if frappe.get_meta("Attendance").has_field("mm_reviewed") else {})})
+		frappe.get_doc({"doctype": "Comment", "comment_type": "Info", "reference_doctype": "Attendance", "reference_name": a.name,
+			"content": _("Changed by hand (Attendance Tool, tick days): {0} → {1}").format(a.status, status)}).insert(ignore_permissions=True)
+		return a.name
+
+	return {"doctype": "Attendance", **_run(changes, lambda c: f"{c.get('employee')} · {c.get('date')}", save)}

@@ -22,7 +22,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { EmployeePhoto } from "@/components/hr/employee-photo";
 import { HrFilterBar, NameSelect, usePeriod, useHrDimensions, type Period } from "@/components/hr/period-filter";
 import { Select } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ThemeTabs } from "@/components/hr/theme-tabs";
 import { useHrInsights, useDebounced } from "@/hooks/useHrInsights";
 import { useDocMutations } from "@/hooks/useDoc";
 import { useCompanyContext } from "@/hooks/useCompanyContext";
@@ -805,15 +806,13 @@ export default function AttendancePage() {
       />
 
       <Tabs value={view} onValueChange={setView}>
-        <TabsList className="w-auto">
-          <TabsTrigger value="insights"><BarChart3 className="h-4 w-4" /> Insights</TabsTrigger>
-          <TabsTrigger value="list">
-            <List className="h-4 w-4" /> Attendance list
-            {(ov?.review?.["Check-out Missing"] || ov?.review?.["Half Day"])
-              ? <span className="ml-1 rounded-full bg-rose-500/15 px-1.5 text-[11px] font-semibold tabular-nums text-rose-700 dark:text-rose-300">{((ov?.review?.["Check-out Missing"] ?? 0) + (ov?.review?.["Half Day"] ?? 0)).toLocaleString()} to review</span>
-              : null}
-          </TabsTrigger>
-        </TabsList>
+        <ThemeTabs value={view === "list" ? "list" : "insights"} onChange={setView} tabs={[
+          { key: "insights", icon: BarChart3, title: "Insights", text: "Rates, trends and who is in today" },
+          { key: "list", icon: List, title: "Attendance list", text: "Every record, filter and review",
+            badge: (ov?.review?.["Check-out Missing"] || ov?.review?.["Half Day"])
+              ? `${((ov?.review?.["Check-out Missing"] ?? 0) + (ov?.review?.["Half Day"] ?? 0)).toLocaleString()} to review` : undefined,
+            warn: true },
+        ]} />
 
         <TabsContent value="insights" className="space-y-6">
       {liveDay && !employee && <LiveToday company={company} department={dims.department} branch={dims.branch} search={search} />}
