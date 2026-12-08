@@ -1,0 +1,18 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<div class="bgt">
+{{ head("Application Status", doc.name, frappe.utils.nowdate(), frappe.db.get_value("Job Opening", doc.job_title, "company") if doc.job_title else None) }}
+<div class="to"><div class="name">{{ doc.applicant_name }}</div><div class="muted">{{ doc.email_id or "" }}</div></div>
+<div class="subject"><span>Subject: Your application for {{ frappe.db.get_value("Job Opening", doc.job_title, "job_title") if doc.job_title else title(doc.designation) }}</span></div>
+<p>Dear {{ doc.applicant_name.split(" ")[0] }},</p>
+{% if doc.status in ("Accepted",) %}
+<p>We are pleased to inform you that you have been selected. HR will contact you shortly with the offer letter and joining instructions.</p>
+{% elif doc.status in ("Rejected",) %}
+<p>Thank you for the time you spent applying and meeting our team. After careful consideration we have decided to proceed with other candidates whose experience more closely matches our current needs.</p>
+<p>We will keep your details on file and may contact you when a suitable vacancy arises. We wish you every success.</p>
+{% else %}
+<p>Thank you for applying. Your application is <b>{{ doc.status | lower }}</b> and is being reviewed. We will contact you about the next step.</p>
+{% endif %}
+{{ sign("", "", None, None, "HR Department", "Recruitment") }}
+{{ foot() }}
+</div>

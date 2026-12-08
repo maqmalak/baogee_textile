@@ -1,0 +1,103 @@
+{#- Shared look for the Bao Gee Textile HR letters (BGT … print formats).
+    A4, tables only (wkhtmltopdf has no flexbox), navy text with a crimson accent, one header and one footer.
+    Use:  {% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money with context %} -#}
+
+{% macro styles() %}
+<style>
+  .bgt { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f2937; font-size: 10.5pt; line-height: 1.55; }
+  .bgt * { box-sizing: border-box; }
+  .bgt table { width: 100%; border-collapse: collapse; }
+  .bgt .hd td { vertical-align: middle; padding: 0; }
+  .bgt .mark { width: 54px; height: 54px; border-radius: 12px; border: 2px solid #0f2a44; color: #0f2a44; text-align: center;
+    font: 700 20px/50px Georgia, "Times New Roman", serif; letter-spacing: 1px; }
+  .bgt .mark img { width: 50px; height: 50px; border-radius: 10px; object-fit: contain; }
+  .bgt .co { padding-left: 14px !important; }
+  .bgt .co-name { font: 700 17pt/1.1 Georgia, "Times New Roman", serif; color: #0f2a44; letter-spacing: .3px; }
+  .bgt .co-tag { font-size: 8pt; letter-spacing: 2.2px; text-transform: uppercase; color: #be123c; margin-top: 3px; }
+  .bgt .co-contact { text-align: right; font-size: 8.5pt; color: #64748b; line-height: 1.5; }
+  .bgt .rule { border-top: 2px solid #0f2a44; margin: 12px 0 2px; }
+  .bgt .rule2 { border-top: 1px solid #be123c; margin-bottom: 18px; width: 38%; }
+  .bgt .doc-title { font: 700 13pt/1.2 Georgia, "Times New Roman", serif; color: #0f2a44; text-transform: uppercase; letter-spacing: 1.5px; margin: 4px 0 2px; }
+  .bgt .meta td { font-size: 9pt; color: #475569; padding: 1px 0; }
+  .bgt .meta .k { width: 110px; color: #94a3b8; text-transform: uppercase; font-size: 7.5pt; letter-spacing: 1px; }
+  .bgt .to { margin: 16px 0 12px; }
+  .bgt .to .name { font-weight: 700; color: #0f2a44; font-size: 11pt; }
+  .bgt .subject { margin: 10px 0 14px; font-weight: 700; color: #0f2a44; }
+  .bgt .subject span { border-bottom: 1.5px solid #be123c; padding-bottom: 1px; }
+  .bgt p { margin: 0 0 9px; text-align: justify; }
+  .bgt ol, .bgt ul { margin: 4px 0 10px 18px; padding: 0; }
+  .bgt li { margin-bottom: 5px; }
+  .bgt .facts { margin: 10px 0 14px; border: 1px solid #e2e8f0; border-radius: 8px; }
+  .bgt .facts td { padding: 5px 10px; border-bottom: 1px solid #eef2f7; font-size: 9.5pt; vertical-align: top; }
+  .bgt .facts tr:last-child td { border-bottom: 0; }
+  .bgt .facts .k { width: 34%; color: #64748b; font-weight: 600; }
+  .bgt .grid th { border-bottom: 1.5px solid #0f2a44; color: #0f2a44; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .8px; padding: 6px 8px; text-align: left; }
+  .bgt .grid td { padding: 6px 8px; border-bottom: 1px solid #eef2f7; font-size: 9.5pt; }
+  .bgt .grid .r { text-align: right; }
+  .bgt .grid tfoot td { font-weight: 700; border-top: 1.5px solid #0f2a44; }
+  .bgt .band { border: 1.5px solid #0f2a44; color: #0f2a44; border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .bgt .band .big { font: 700 15pt/1.2 Georgia, serif; }
+  .bgt .muted { color: #64748b; font-size: 9pt; }
+  .bgt .pill { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 8pt; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
+  .bgt .pill.ok { border: 1px solid #16a34a; color: #166534; } .bgt .pill.wait { border: 1px solid #d97706; color: #92400e; } .bgt .pill.no { border: 1px solid #dc2626; color: #991b1b; }
+  .bgt .signs { margin-top: 42px; }
+  .bgt .signs td { width: 33%; vertical-align: bottom; padding: 0 12px 0 0; font-size: 9pt; }
+  .bgt .signs .line { border-top: 1px solid #334155; padding-top: 4px; }
+  .bgt .signs .role { color: #64748b; font-size: 8pt; }
+  .bgt .accept { margin-top: 26px; border: 1px dashed #94a3b8; border-radius: 8px; padding: 10px 14px; font-size: 9pt; }
+  .bgt .foot { margin-top: 28px; border-top: 1px solid #e2e8f0; padding-top: 6px; font-size: 7.5pt; color: #94a3b8; text-align: center; letter-spacing: .4px; }
+  .bgt .stamp { float: right; width: 92px; height: 92px; border: 2px solid rgba(190,18,60,.35); border-radius: 50%; color: rgba(190,18,60,.55);
+    text-align: center; font: 700 8pt/1.2 Georgia, serif; padding-top: 30px; -webkit-transform: rotate(-12deg); transform: rotate(-12deg); margin: -6px 6px 0 0; }
+  @media print { .bgt .no-print { display: none; } }
+</style>
+{% endmacro %}
+
+{% macro head(title, ref=None, date=None, company=None) %}
+{%- set cname = company or doc.get("company") or frappe.defaults.get_global_default("company") -%}
+{%- set c = frappe.db.get_value("Company", cname, ["company_name", "company_logo", "phone_no", "email", "tax_id"], as_dict=True) or {} -%}
+{%- set addr = frappe.db.sql("select a.address_line1, a.city from tabAddress a join `tabDynamic Link` l on l.parent = a.name and l.parenttype = 'Address' where l.link_doctype = 'Company' and l.link_name = %s order by a.is_primary_address desc limit 1", cname, as_dict=True) -%}
+{%- set co = {"name": c.get("company_name") or cname or "Bao Gee Textile", "logo": c.get("company_logo"), "phone": c.get("phone_no"), "email": c.get("email"), "ntn": c.get("tax_id"),
+    "address": ((addr[0].address_line1 ~ (", " ~ addr[0].city if addr[0].city else "")) if addr else "Faisalabad, Punjab, Pakistan")} -%}
+<table class="hd"><tr>
+  <td style="width:58px">{% if co.logo %}<div class="mark"><img src="{{ frappe.utils.get_url(co.logo) }}"></div>{% else %}<div class="mark">BG</div>{% endif %}</td>
+  <td class="co"><div class="co-name">{{ co.name }}</div><div class="co-tag">Textile Processing &middot; Dyeing &middot; Digital Printing</div></td>
+  <td class="co-contact">{{ co.address }}{% if co.phone %}<br>Tel {{ co.phone }}{% endif %}{% if co.email %}<br>{{ co.email }}{% endif %}{% if co.ntn %}<br>NTN {{ co.ntn }}{% endif %}</td>
+</tr></table>
+<div class="rule"></div><div class="rule2"></div>
+<table><tr>
+  <td><div class="doc-title">{{ title }}</div></td>
+  <td style="width:46%"><table class="meta">
+    {% if ref %}<tr><td class="k">Reference</td><td>{{ ref }}</td></tr>{% endif %}
+    <tr><td class="k">Date</td><td>{{ frappe.utils.formatdate(date or frappe.utils.nowdate(), "dd MMMM yyyy") }}</td></tr>
+  </table></td>
+</tr></table>
+{% endmacro %}
+
+{% macro foot(note=None) %}
+<div class="foot">{{ note or "This is a computer-generated document of Bao Gee Textile. Please quote the reference number in all correspondence." }}</div>
+<div id="footer-html" class="visible-pdf">
+  <div style="font-family:Helvetica,Arial,sans-serif;font-size:7pt;color:#94a3b8;text-align:center;border-top:1px solid #e2e8f0;padding-top:4px;">
+    Bao Gee Textile &middot; Faisalabad &middot; Page <span class="page"></span> of <span class="topage"></span>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro sign(left="Prepared by", left_role="HR Officer", mid=None, mid_role=None, right="Authorised Signatory", right_role="HR Manager") %}
+<table class="signs"><tr>
+  <td>{% if left %}<div class="line">{{ left }}</div><div class="role">{{ left_role }}</div>{% endif %}</td>
+  <td>{% if mid %}<div class="line">{{ mid }}</div><div class="role">{{ mid_role }}</div>{% endif %}</td>
+  <td><div class="line">{{ right }}</div><div class="role">{{ right_role }}</div></td>
+</tr></table>
+{% endmacro %}
+
+{% macro fact(label, value) %}{% if value not in (None, "", 0) %}<tr><td class="k">{{ label }}</td><td>{{ value }}</td></tr>{% endif %}{% endmacro %}
+
+{% macro money(v, currency="PKR") %}{{ frappe.utils.fmt_money(v or 0, currency=currency or "PKR", precision=0) }}{% endmacro %}
+
+{% macro d(v) %}{{ frappe.utils.formatdate(v, "dd MMM yyyy") if v else "—" }}{% endmacro %}
+
+{% macro title(s) %}{{ (s or "") | title }}{% endmacro %}
+
+{% macro dept(s) %}{{ ((s or "").rsplit(" - ", 1)[0]) | title }}{% endmacro %}
+
+{% macro clean(s) %}{{ (s or "").replace("[demo leave]", "").replace("[demo]", "") }}{% endmacro %}

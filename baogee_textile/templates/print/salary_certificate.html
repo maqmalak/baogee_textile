@@ -1,0 +1,27 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{%- set mr = "Ms." if doc.gender == "Female" else "Mr." -%}{%- set he = "she" if doc.gender == "Female" else "he" -%}{%- set his = "her" if doc.gender == "Female" else "his" -%}
+{{ styles() }}
+{%- set slip = frappe.get_all("Salary Slip", filters={"employee": doc.name, "docstatus": 1}, fields=["gross_pay", "net_pay", "total_deduction", "start_date", "end_date", "currency"], order_by="end_date desc", limit=1) -%}
+{%- set ssa = frappe.get_all("Salary Structure Assignment", filters={"employee": doc.name, "docstatus": 1}, fields=["base", "salary_structure", "from_date"], order_by="from_date desc", limit=1) -%}
+<div class="bgt">
+{{ head("Salary Certificate", "SAL/" ~ doc.name, frappe.utils.nowdate()) }}
+<p style="text-align:center;margin:18px 0 20px;font:700 12pt Georgia,serif;color:#0f2a44;letter-spacing:3px">TO WHOM IT MAY CONCERN</p>
+<p>This is to certify that <b>{{ mr }} {{ title(doc.employee_name) }}</b> (Employee ID {{ doc.name }}) is a permanent employee of <b>{{ doc.company }}</b>, working as <b>{{ title(doc.designation) }}</b>{% if doc.department %} in the {{ dept(doc.department) }} department{% endif %} since <b>{{ d(doc.date_of_joining) }}</b>.</p>
+<table class="facts">
+  {% if slip %}
+  {{ fact("Salary month", frappe.utils.formatdate(slip[0].end_date, "MMMM yyyy")) }}
+  {{ fact("Gross salary", money(slip[0].gross_pay, slip[0].currency)) }}
+  {{ fact("Deductions", money(slip[0].total_deduction, slip[0].currency)) }}
+  {{ fact("Net salary", money(slip[0].net_pay, slip[0].currency)) }}
+  {% elif ssa %}
+  {{ fact("Basic salary (monthly)", money(ssa[0].base)) }}
+  {% else %}
+  {{ fact("Monthly salary", money(doc.get("mm_basic_salary") or doc.ctc)) }}
+  {% endif %}
+  {{ fact("Salary paid through", doc.bank_name or doc.salary_mode) }}
+</table>
+<p>This certificate is issued on {{ his }} request for whatever purpose it may serve, without any liability on the part of the company.</p>
+<span class="stamp">ACCOUNTS<br>BAO GEE</span>
+{{ sign("Prepared by", "Accounts", None, None, "For " ~ doc.company, "HR Manager") }}
+{{ foot() }}
+</div>

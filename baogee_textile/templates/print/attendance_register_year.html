@@ -1,0 +1,25 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, title, dept with context %}
+{{ styles() }}
+<style>
+ .bgt .yr th, .bgt .yr td { font-size: 6.5pt; padding: 3px 2px; text-align: center; white-space: nowrap; border: 1px solid #e2e8f0; }
+ .bgt .yr th { color: #0f2a44; } .bgt .yr td.n { text-align: left; padding-left: 4px; } .bgt .yr thead { display: table-header-group; } .bgt .yr tr { page-break-inside: avoid; }
+ .bgt .yr .a { color: #b91c1c; } .bgt .yr .l { color: #6d28d9; } .bgt .yr .p { color: #166534; font-weight: 700; }
+ .bgt .yr .dept-row td { text-align: left; font-weight: 700; color: #0f2a44; border-bottom: 1.5px solid #0f2a44; padding-top: 6px; font-size: 7.4pt; }
+ .bgt .yr .low { color: #b91c1c; font-weight: 700; }
+ .bgt .yr .muted { font-size: 5.8pt; } .bgt .facts td { white-space: nowrap; }
+</style>
+{%- macro g(v) %}{{ "%g" % v if v else "" }}{% endmacro -%}
+<div class="bgt">
+{{ head("Annual Attendance Register — " ~ year, "AR/" ~ year, end_date, company) }}
+<table class="facts" style="width:72%"><tr><td class="k">Employees</td><td>{{ count }}</td><td class="k">Attendance rate</td><td><b>{{ tot.rate }}%</b></td></tr>
+<tr><td class="k">Present days</td><td>{{ "{:,.1f}".format(tot.p) }}</td><td class="k">Absent / leave days</td><td>{{ "{:,.0f}".format(tot.a) }} / {{ "{:,.0f}".format(tot.l) }}</td></tr></table>
+<p class="muted">Each month: <span style="color:#166534;font-weight:700">present days</span> (incl. ½ for half days) &middot; <span style="color:#b91c1c">absent</span> &middot; <span style="color:#6d28d9">leave</span>. Holidays and weekly offs are not counted. Rate = present ÷ marked days; under 85% in red.</p>
+<table class="yr"><thead><tr><th style="width:140px">Employee</th>{% for m in months %}<th>{{ m }}</th>{% endfor %}<th>Present</th><th>Absent</th><th>Leave</th><th>Rate</th></tr></thead><tbody>
+{% for gr in groups %}<tr class="dept-row"><td colspan="17">{{ dept(gr.department) or "No department" }} &middot; {{ gr.rows | length }}</td></tr>
+{% for r in gr.rows %}<tr><td class="n">{{ title(r.employee_name)[:24] }} <span class="muted">{{ r.employee[-5:] }}</span></td>
+{% for i in range(1, 13) %}{% set c = r.m.get(i) %}<td>{% if c %}<span class="p">{{ g(c.p) }}</span>{% if c.a %} <span class="a">{{ g(c.a) }}</span>{% endif %}{% if c.l %} <span class="l">{{ g(c.l) }}</span>{% endif %}{% endif %}</td>{% endfor %}
+<td><b>{{ "%g" % r.p }}</b></td><td class="a">{{ g(r.a) }}</td><td class="l">{{ g(r.l) }}</td><td class="{{ 'low' if r.rate < 85 else '' }}">{{ r.rate }}%</td></tr>{% endfor %}{% endfor %}
+</tbody></table>
+{{ sign("Time keeper", "Attendance", "Checked by", "HR Officer", "Approved by", "HR Manager") }}
+{{ foot() }}
+</div>

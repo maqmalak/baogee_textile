@@ -1,0 +1,17 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+{%- set emp = frappe.db.get_value("Employee", doc.employee, ["gender", "first_name"], as_dict=True) or {} -%}
+<div class="bgt">
+{{ head("Promotion Letter", doc.name, doc.promotion_date) }}
+<div class="to"><div class="name">{{ "Ms." if emp.gender == "Female" else "Mr." }} {{ title(doc.employee_name) }}</div><div class="muted">ID {{ doc.employee }}{% if doc.department %} &middot; {{ dept(doc.department) }}{% endif %}</div></div>
+<div class="subject"><span>Subject: Promotion</span></div>
+<p>Dear {{ title(emp.first_name or doc.employee_name) }},</p>
+<p>In recognition of your performance and commitment, the management is pleased to promote you with effect from <b>{{ d(doc.promotion_date) }}</b>. The changes are:</p>
+<table class="grid"><thead><tr><th>Particular</th><th>Current</th><th>New</th></tr></thead><tbody>
+{% for r in doc.promotion_details or [] %}<tr><td>{{ r.property }}</td><td>{{ dept(r.current) if "Department" in r.property else r.current }}</td><td><b>{{ dept(r.new) if "Department" in r.property else r.new }}</b></td></tr>{% endfor %}
+{% if doc.revised_ctc %}<tr><td>Salary (CTC)</td><td>{{ money(doc.current_ctc, doc.salary_currency) }}</td><td><b>{{ money(doc.revised_ctc, doc.salary_currency) }}</b></td></tr>{% endif %}
+</tbody></table>
+<p style="margin-top:12px">All other terms of your employment remain unchanged. Congratulations — we look forward to your continued contribution.</p>
+{{ sign("", "", None, None, "For " ~ doc.company, "HR Manager") }}
+{{ foot() }}
+</div>

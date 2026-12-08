@@ -1,0 +1,11 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<style>.bgt .grid td, .bgt .grid th { font-size: 7.6pt; padding: 3px 5px; } .bgt .grid .r { text-align: right; }</style>
+<div class="bgt">
+{{ head("Leave Register — " ~ period_label, "LR/" ~ period_key, end_date, company) }}
+<table class="grid"><thead><tr><th>#</th><th>Employee</th><th>Department</th>{% for t in types %}<th class="r">{{ t }}<br><span style="font-weight:400">given / taken / left</span></th>{% endfor %}</tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ loop.index }}</td><td>{{ title(r.employee_name) }} <span class="muted">{{ r.employee }}</span></td><td>{{ dept(r.department) }}</td>
+{% for t in types %}{% set c = r.cells.get(t) %}<td class="r">{% if c %}{{ "%g" % (c.allocated + c.carried) }} / <b>{{ "%g" % c.taken }}</b> / {{ "%g" % c.balance }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table>
+{{ foot() }}
+</div>

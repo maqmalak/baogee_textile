@@ -1,0 +1,30 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<div class="bgt">
+{{ head("Offer of Employment", doc.name, doc.offer_date) }}
+<div class="to"><div class="name">{{ doc.applicant_name }}</div>{% if doc.applicant_email %}<div class="muted">{{ doc.applicant_email }}</div>{% endif %}</div>
+<div class="subject"><span>Subject: Offer for the position of {{ title(doc.designation) }}</span></div>
+<p>Dear {{ doc.applicant_name.split(" ")[0] }},</p>
+<p>Further to your interview, we are pleased to offer you employment with <b>{{ doc.company }}</b> as <b>{{ title(doc.designation) }}</b>{% if doc.department %} in the {{ dept(doc.department) }} department{% endif %}. The main terms of this offer are:</p>
+<table class="facts">
+  {{ fact("Designation", title(doc.designation)) }}
+  {{ fact("Department", dept(doc.department)) }}
+  {{ fact("Location", doc.branch) }}
+  {{ fact("Employment type", doc.employment_type) }}
+  {{ fact("Grade", doc.grade) }}
+  {{ fact("Expected date of joining", d(doc.date_of_joining)) }}
+  {{ fact("Gross salary (monthly)", money(doc.gross or doc.base, doc.currency) if (doc.gross or doc.base) else None) }}
+  {{ fact("Probation", (doc.probation_period_days ~ " days") if doc.probation_period_days else None) }}
+  {{ fact("Notice period", (doc.notice_number_of_days ~ " days") if doc.notice_number_of_days else None) }}
+  {{ fact("Working hours", (doc.working_hours | int ~ " hours a day") if doc.working_hours else None) }}
+  {% for t in doc.offer_terms or [] %}{% if t.offer_term not in ("Date of Joining", "Probationary Period", "Notice Period", "Working Hours", "Gross Salary (monthly)", "Annual Salary") %}{{ fact(t.offer_term, t.value) }}{% endif %}{% endfor %}
+</table>
+{% if clean(doc.terms) | striptags | trim %}<div>{{ clean(doc.terms) }}</div>{% endif %}
+<p>This offer is valid until <b>{{ d(doc.offer_valid_till) }}</b>{% if not doc.offer_valid_till %} (seven days from the date of this letter){% endif %}. On joining please bring your original CNIC, educational and experience certificates, two photographs and your bank account details.</p>
+<p>We look forward to welcoming you to the team.</p>
+<p style="margin-top:14px">Yours sincerely,</p>
+{{ sign("", "", None, None, "For " ~ doc.company, "HR Manager") }}
+<div class="accept"><b>Acceptance.</b> I accept this offer on the terms above and will join on ____________________.<br><br>
+Signature ____________________ &nbsp;&nbsp; CNIC ____________________ &nbsp;&nbsp; Date __________</div>
+{{ foot() }}
+</div>

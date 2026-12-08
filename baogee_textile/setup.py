@@ -31,6 +31,8 @@ def after_install():
 def after_migrate():
 	custom_fields.make_custom_fields()
 	loans.ensure_policy_defaults()
+	from baogee_textile.letters import set_default_formats
+	set_default_formats()  # BGT letters as each doctype's default print format
 
 
 def ensure_shifts():

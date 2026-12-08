@@ -1,0 +1,18 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{%- set mr = "Ms." if doc.gender == "Female" else "Mr." -%}{%- set he = "she" if doc.gender == "Female" else "he" -%}{%- set his = "her" if doc.gender == "Female" else "his" -%}
+{{ styles() }}
+<div class="bgt">
+{{ head("Relieving Letter", "REL/" ~ doc.name, doc.relieving_date or frappe.utils.nowdate()) }}
+<div class="to"><div class="name">{{ mr }} {{ title(doc.employee_name) }}</div><div class="muted">{{ title(doc.designation) }} &middot; {{ dept(doc.department) }} &middot; ID {{ doc.name }}</div></div>
+<div class="subject"><span>Subject: Relieving from service</span></div>
+<p>Dear {{ title(doc.first_name or doc.employee_name) }},</p>
+<p>With reference to your resignation{% if doc.resignation_letter_date %} dated {{ d(doc.resignation_letter_date) }}{% endif %}, you are relieved from the services of <b>{{ doc.company }}</b> at the close of business on <b>{{ d(doc.relieving_date) if doc.relieving_date else "______________" }}</b>.</p>
+<p>Your full and final settlement will be paid after the clearance of all company property, loans and advances. We thank you for your services and wish you success in the future.</p>
+<table class="facts" style="width:70%">
+  {{ fact("Date of joining", d(doc.date_of_joining)) }}
+  {{ fact("Last working day", d(doc.relieving_date) if doc.relieving_date else None) }}
+  {{ fact("Reason", doc.reason_for_leaving) }}
+</table>
+{{ sign("", "", None, None, "For " ~ doc.company, "HR Manager") }}
+{{ foot() }}
+</div>

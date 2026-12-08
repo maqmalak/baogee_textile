@@ -1,0 +1,26 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<div class="bgt">
+{{ head("HR Monthly Summary — " ~ period_label, "HRS/" ~ period_key, end_date, company) }}
+<table><tr>
+ <td style="width:25%;padding-right:8px"><div class="band"><div class="muted">ACTIVE STAFF</div><div class="big">{{ s.headcount }}</div></div></td>
+ <td style="width:25%;padding-right:8px"><div class="band"><div class="muted">ATTENDANCE RATE</div><div class="big">{{ s.rate }}%</div></div></td>
+ <td style="width:25%;padding-right:8px"><div class="band"><div class="muted">LEAVE DAYS TAKEN</div><div class="big">{{ "%g" % s.leave_days }}</div></div></td>
+ <td style="width:25%"><div class="band"><div class="muted">NET PAYROLL</div><div class="big">{{ money(s.net_pay) }}</div></div></td>
+</tr></table>
+<table><tr><td style="width:50%;vertical-align:top;padding-right:8px">
+ <p class="subject"><span>Headcount by group</span></p>
+ <table class="grid"><thead><tr><th>Group</th><th class="r" style="text-align:right">Staff</th></tr></thead><tbody>{% for k, v in s.by_group %}<tr><td>{{ k }}</td><td style="text-align:right">{{ v }}</td></tr>{% endfor %}</tbody></table>
+ <p class="subject" style="margin-top:14px"><span>Headcount by grade</span></p>
+ <table class="grid"><thead><tr><th>Grade</th><th style="text-align:right">Staff</th></tr></thead><tbody>{% for k, v in s.by_grade %}<tr><td>{{ k }}</td><td style="text-align:right">{{ v }}</td></tr>{% endfor %}</tbody></table>
+</td><td style="width:50%;vertical-align:top;padding-left:8px">
+ <p class="subject"><span>Attendance ({{ period_label }})</span></p>
+ <table class="grid"><thead><tr><th>Status</th><th style="text-align:right">Days</th></tr></thead><tbody>{% for k, v in s.att %}<tr><td>{{ k }}</td><td style="text-align:right">{{ v }}</td></tr>{% endfor %}</tbody></table>
+ <p class="subject" style="margin-top:14px"><span>Leave taken by type</span></p>
+ <table class="grid"><thead><tr><th>Leave type</th><th style="text-align:right">Days</th></tr></thead><tbody>{% for k, v in s.leave %}<tr><td>{{ k }}</td><td style="text-align:right">{{ "%g" % v }}</td></tr>{% else %}<tr><td class="muted" colspan="2">None</td></tr>{% endfor %}</tbody></table>
+ <p class="subject" style="margin-top:14px"><span>Recruitment</span></p>
+ <table class="grid"><tbody>{% for k, v in s.recruit %}<tr><td>{{ k }}</td><td style="text-align:right">{{ v }}</td></tr>{% endfor %}</tbody></table>
+</td></tr></table>
+{{ sign("Prepared by", "HR Officer", None, None, "Reviewed by", "HR Manager") }}
+{{ foot() }}
+</div>

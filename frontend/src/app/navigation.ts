@@ -1,4 +1,5 @@
 import {
+  LineChart,
   FileUp,
   PackagePlus,
   Store,
@@ -117,6 +118,9 @@ import {
   FolderKanban,
   ListTodo,
   History,
+  BookOpenCheck,
+  Network,
+  Printer,
 } from "lucide-react";
 import { APPS, APP_GROUPS } from "./apps";
 
@@ -663,6 +667,7 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
     {
       items: [
         { label: "Overview", to: "/hr", icon: LayoutDashboard },
+        { label: "HR & Payroll Analytics", to: "/hr/analytics", icon: LineChart },
         { label: "Setup", to: "/hr/setup", icon: ListChecks },
       ],
     },
@@ -670,11 +675,14 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
       title: "Employees",
       items: [
         { label: "Employees", to: "/hr/employees", icon: Users2 },
+        { label: "Organization Tree", to: "/hr/org-chart", icon: Network },
+        { label: "Letters & Prints", to: "/hr/letters", icon: Printer },
         { label: "Departments", to: "/hr/departments", icon: Building2 },
         { label: "Designations", to: "/hr/designations", icon: IdCard },
         { label: "Branches", to: "/hr/branches", icon: GitBranch },
         { label: "Employment Types", to: "/hr/employment-types", icon: Briefcase },
         { label: "Employee Grades", to: "/hr/employee-grades", icon: Layers },
+        { label: "Employee Groups", to: "/hr/employee-groups", icon: Users },
       ],
     },
     {
@@ -706,6 +714,7 @@ const ALL_APP_NAVIGATION: Record<string, NavGroup[]> = {
       title: "Leave",
       items: [
         { label: "Leave Applications", to: "/hr/leave-applications", icon: CalendarOff },
+        { label: "Leave Register", to: "/hr/leave-register", icon: BookOpenCheck },
         { label: "Leave Allocations", to: "/hr/leave-allocations", icon: CalendarPlus2 },
         { label: "Leave Policies", to: "/hr/leave-policies", icon: ShieldCheck },
         { label: "Policy Assignments", to: "/hr/leave-policy-assignments", icon: ListChecks },

@@ -2,6 +2,7 @@ import toast from "react-hot-toast";
 import {
   ArrowRightLeft, Award, BadgeCheck, MapPin, Briefcase, CalendarClock, CalendarHeart, CalendarRange, Clock3, Coins, DoorOpen,
   FileCheck2, Fingerprint, Hourglass, Layers, Settings2, ListChecks, Receipt, Repeat, ShieldCheck, TrendingUp, XCircle, CheckCircle2,
+  Users,
 } from "lucide-react";
 import type { DocConfig, ExtraContext, FormAction } from "@/components/doc/doc-config";
 import {
@@ -620,6 +621,32 @@ export const EMPLOYEE_GRADE_CONFIG: DocConfig = {
     when(currency("default_base_pay", "Default Base Pay"), (v) => Boolean(v.default_salary_structure)),
     ro(link("currency", "Currency", "Currency")),
   ],
+};
+
+export const EMPLOYEE_GROUP_CONFIG: DocConfig = {
+  doctype: "Employee Group",
+  base: "/hr/employee-groups",
+  singular: "Employee Group",
+  plural: "Employee Groups",
+  subtitle: "Named sets of employees (by work area) — used in the organization tree, notifications and filters",
+  icon: Users,
+  companyScoped: false,
+  listFields: ["name", "modified"],
+  columns: [nameCol("Group"), dateCol("modified", "Updated")],
+  searchFields: ["name"],
+  sort: { key: "name", dir: "asc" },
+  fields: [sec("Group"), when(req(data("employee_group_name", "Group Name")), (v) => !v.name)],
+  children: [
+    {
+      key: "employee_list",
+      label: "Members",
+      doctype: "Employee Group Table",
+      columns: [req(link("employee", "Employee", "Employee")), ro(data("employee_name", "Employee Name"))],
+      totals: (rows) => [{ label: "Members", value: rows.length.toLocaleString(), align: "right" }],
+    },
+  ],
+  summary: (_v, rows) => [{ label: "Members", value: (rows.employee_list ?? []).length, tone: "sky" }],
+  connections: false,
 };
 
 const PROPERTY_HISTORY = (key: string, label: string) => ({

@@ -1,0 +1,52 @@
+{%- set co = frappe.db.get_value("Company", doc.company, ["company_name", "company_logo"], as_dict=True) or {} -%}
+<style>
+  .idc { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  .idc table { border-collapse: collapse; }
+  .idc .card { width: 54mm; height: 86mm; border-radius: 4mm; overflow: hidden; border: 1px solid #cbd5e1; display: inline-block; vertical-align: top; margin: 0 6mm 6mm 0; position: relative; background: #fff; }
+  .idc .top { color: #0f2a44; height: 15mm; text-align: center; padding-top: 3.5mm; }
+  .idc .top .co { font: 700 10pt Georgia, serif; letter-spacing: .5px; }
+  .idc .top .tag { font-size: 5.5pt; letter-spacing: 1.6px; color: #be123c; text-transform: uppercase; margin-top: 1mm; }
+  .idc .accent { border-top: .5mm solid #be123c; width: 20mm; margin: 0 auto 3mm; }
+  .idc .photo { width: 24mm; height: 28mm; margin: 0 auto 0; border: 1mm solid #fff; border-radius: 2.5mm; border-color: #0f2a44 !important; border: .4mm solid #0f2a44; overflow: hidden; text-align: center;
+    font: 700 16pt/26mm Georgia, serif; color: #0f2a44; position: relative; background: #fff; }
+  .idc .photo img { width: 100%; height: 100%; object-fit: cover; }
+  .idc .nm { text-align: center; font-weight: 700; font-size: 9pt; color: #0f2a44; margin: 2.5mm 2mm 0; line-height: 1.2; }
+  .idc .dg { text-align: center; font-size: 7pt; color: #be123c; text-transform: uppercase; letter-spacing: 1px; margin-top: .8mm; }
+  .idc .rows { margin: 3mm 4mm 0; width: calc(100% - 8mm); font-size: 6.6pt; }
+  .idc .rows td { padding: .6mm 0; color: #334155; } .idc .rows .k { color: #94a3b8; width: 42%; text-transform: uppercase; font-size: 5.4pt; letter-spacing: .3px; padding-right: 1.5mm; }
+  .idc .bottom { position: absolute; bottom: 0; left: 0; right: 0; border-top: .4mm solid #0f2a44; color: #0f2a44; text-align: center; font-size: 6pt; padding: 1.6mm 0; letter-spacing: 1px; }
+  .idc .back { background: #fff; }
+  .idc .back .inner { padding: 6mm 5mm; font-size: 6.6pt; color: #334155; line-height: 1.5; }
+  .idc .back h4 { font: 700 8pt Georgia, serif; color: #0f2a44; margin: 0 0 2mm; }
+  .idc .sig { margin-top: 10mm; border-top: .3mm solid #334155; width: 30mm; padding-top: .8mm; font-size: 6pt; color: #64748b; }
+</style>
+<div class="idc">
+  <div class="card">
+    <div class="top"><div class="co">{{ co.company_name or doc.company }}</div><div class="tag">Employee Identity Card</div></div>
+    <div class="accent"></div>
+    <div class="photo">{% if doc.image %}<img src="{{ frappe.utils.get_url(doc.image) }}">{% else %}{{ (doc.employee_name or "?").split()[0][0] }}{{ ((doc.employee_name or "").split() + [""])[1][:1] }}{% endif %}</div>
+    <div class="nm">{{ (doc.employee_name or "") | title }}</div>
+    <div class="dg">{{ (doc.designation or "") | title }}</div>
+    <table class="rows">
+      <tr><td class="k">ID</td><td><b>{{ doc.name }}</b></td></tr>
+      <tr><td class="k">Department</td><td>{{ ((doc.department or "").rsplit(" - ", 1)[0]) | title }}</td></tr>
+      <tr><td class="k">Joined</td><td>{{ frappe.utils.formatdate(doc.date_of_joining, "dd MMM yyyy") }}</td></tr>
+      {% if doc.blood_group %}<tr><td class="k">Blood group</td><td>{{ doc.blood_group }}</td></tr>{% endif %}
+      {% if doc.attendance_device_id %}<tr><td class="k">Card no.</td><td>{{ doc.attendance_device_id }}</td></tr>{% endif %}
+    </table>
+    <div class="bottom">{{ doc.branch or "FAISALABAD" }}</div>
+  </div>
+  <div class="card back">
+    <div class="inner">
+      <h4>Instructions</h4>
+      1. This card is the property of {{ co.company_name or doc.company }}.<br>
+      2. Wear it visibly at all times inside the premises.<br>
+      3. Not transferable. Report loss to HR at once.<br>
+      4. Return the card on leaving the company.<br><br>
+      <b>If found, please return to:</b><br>HR Department, {{ co.company_name or doc.company }}, Faisalabad.
+      {% if doc.cell_number %}<br><br><b>Emergency:</b> {{ doc.person_to_be_contacted or "" }} {{ doc.emergency_phone_number or doc.cell_number }}{% endif %}
+      <div class="sig">Issuing authority</div>
+    </div>
+    <div class="bottom">VALID WHILE IN SERVICE</div>
+  </div>
+</div>

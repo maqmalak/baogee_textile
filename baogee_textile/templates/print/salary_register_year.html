@@ -1,0 +1,28 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, money, title, dept with context %}
+{{ styles() }}
+<style>
+ .bgt .yr th, .bgt .yr td { font-size: 6.6pt; padding: 3px 3px; text-align: right; white-space: nowrap; border-bottom: 1px solid #eef2f7; }
+ .bgt .yr th { color: #0f2a44; border-bottom: 1.5px solid #0f2a44; text-transform: uppercase; letter-spacing: .4px; }
+ .bgt .yr td.n, .bgt .yr th.n { text-align: left; } .bgt .yr thead { display: table-header-group; } .bgt .yr tr { page-break-inside: avoid; }
+ .bgt .yr .dept-row td { text-align: left; font-weight: 700; color: #0f2a44; border-bottom: 1.5px solid #0f2a44; padding-top: 7px; font-size: 7.4pt; }
+ .bgt .yr .sub td { font-weight: 700; border-top: 1px solid #94a3b8; color: #0f2a44; }
+ .bgt .yr .grand td { font-weight: 700; border-top: 2px solid #0f2a44; font-size: 7pt; }
+ .bgt .yr .t { border-left: 1px solid #cbd5e1; }
+ .bgt .yr .muted { font-size: 5.8pt; } .bgt .facts td { white-space: nowrap; }
+</style>
+{%- macro n(v) %}{{ "{:,.0f}".format(v) if v else "" }}{% endmacro -%}
+<div class="bgt">
+{{ head("Annual Salary Register — " ~ year, "SR/" ~ year, end_date, company) }}
+<table class="facts" style="width:72%"><tr><td class="k">Employees paid</td><td>{{ count }}</td><td class="k">Salary slips</td><td>{{ "{:,}".format(tot.slips | int) }}</td></tr>
+<tr><td class="k">Gross pay</td><td>{{ money(tot.gross) }}</td><td class="k">Income tax deducted</td><td>{{ money(tot.tax) }}</td></tr>
+<tr><td class="k">Net pay</td><td><b>{{ money(tot.net) }}</b></td><td class="k">Payroll</td><td>Fortnightly (1–15, 16–end); month = net of both fortnights</td></tr></table>
+<table class="yr"><thead><tr><th class="n" style="width:150px">Employee</th>{% for m in active %}<th>{{ months[m-1] }}</th>{% endfor %}<th class="t">Gross</th><th>Tax</th><th>Net</th></tr></thead><tbody>
+{% for g in groups %}<tr class="dept-row"><td colspan="{{ active | length + 4 }}">{{ dept(g.department) or "No department" }} &middot; {{ g.rows | length }}</td></tr>
+{% for r in g.rows %}<tr><td class="n">{{ title(r.employee_name)[:24] }} <span class="muted">{{ r.employee[-5:] }}</span></td>
+{% for m in active %}<td>{{ n(r.m.get(m)) }}</td>{% endfor %}<td class="t">{{ n(r.gross) }}</td><td>{{ n(r.tax) }}</td><td><b>{{ n(r.net) }}</b></td></tr>{% endfor %}
+<tr class="sub"><td class="n">Department net</td>{% for m in active %}<td>{{ n(g.tot.get(m)) }}</td>{% endfor %}<td class="t"></td><td></td><td>{{ n(g.tot.net) }}</td></tr>
+{% endfor %}
+<tr class="grand"><td class="n">Company total</td>{% for m in active %}<td>{{ n(tot.m.get(m)) }}</td>{% endfor %}<td class="t">{{ n(tot.gross) }}</td><td>{{ n(tot.tax) }}</td><td>{{ n(tot.net) }}</td></tr></tbody></table>
+{{ sign("Prepared by", "Payroll Officer", "Checked by", "Accounts", "Approved by", "Director Finance") }}
+{{ foot() }}
+</div>

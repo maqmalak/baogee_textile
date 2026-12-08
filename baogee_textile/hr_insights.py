@@ -1486,3 +1486,124 @@ def review_rules(absent_hours, half_day_hours, from_date, to_date, dry_run=1, co
     a = review(absent, "absent")["updated"] if absent else 0
     h = review(half, "half_day")["updated"] if half else 0
     return {"absent": a, "half_day": h}
+
+
+# ----------------------------------------------------------------------------- leave register
+@frappe.whitelist()
+def leave_register(leave_period=None, company=None, department=None, branch=None, employment_type=None, search=None, leave_policy=None):
+    """Every active employee × leave type for one leave period: allocated, taken, waiting for approval, expired and
+    balance, read from the Leave Ledger (what HRMS itself checks a leave application against)."""
+    _check("Leave Allocation")
+    if not leave_period:
+        leave_period = frappe.db.get_value("Leave Period", {"is_active": 1, "from_date": ("<=", getdate()), "to_date": (">=", getdate()),
+            **({"company": company} if company else {})}, "name")
+    periods = frappe.get_all("Leave Period", filters={"company": company} if company else {}, fields=["name", "from_date", "to_date", "is_active"],
+        order_by="from_date desc")
+    if not leave_period:
+        return {"periods": periods, "leave_period": None, "leave_types": [], "rows": [], "totals": {}}
+    lp = frappe.db.get_value("Leave Period", leave_period, ["name", "from_date", "to_date"], as_dict=True)
+    cond, p = _where("e", company, department, branch, None, None)
+    if employment_type:
+        cond += " and e.employment_type = %(employment_type)s"
+        p["employment_type"] = employment_type
+    if search:
+        cond += " and (e.name like %(search)s or e.employee_name like %(search)s)"
+        p["search"] = f"%{search}%"
+    p.update(f=lp.from_date, t=lp.to_date)
+    emps = frappe.db.sql(f"""select e.name employee, e.employee_name, e.department, e.designation, e.employment_type, e.date_of_joining,
+            (select lpa.leave_policy from `tabLeave Policy Assignment` lpa where lpa.employee = e.name and lpa.docstatus = 1
+                and lpa.effective_from <= %(t)s and lpa.effective_to >= %(f)s order by lpa.effective_from desc limit 1) leave_policy
+        from tabEmployee e where e.status = 'Active' {cond} order by e.employee_name""", p, as_dict=True)
+    if leave_policy:
+        emps = [e for e in emps if e.leave_policy == leave_policy]
+    ids = [e.employee for e in emps] or [""]
+    q = {"ids": ids, "f": lp.from_date, "t": lp.to_date}
+    ledger = frappe.db.sql("""select employee, leave_type,
+            sum(case when transaction_type = 'Leave Allocation' and leaves > 0 and is_carry_forward = 0 then leaves else 0 end) allocated,
+            sum(case when transaction_type = 'Leave Allocation' and leaves > 0 and is_carry_forward = 1 then leaves else 0 end) carried,
+            -sum(case when transaction_type = 'Leave Application' then leaves else 0 end) taken,
+            -sum(case when transaction_type = 'Leave Encashment' then leaves else 0 end) encashed,
+            -sum(case when is_expired = 1 and leaves < 0 then leaves else 0 end) expired,
+            sum(leaves) balance
+        from `tabLeave Ledger Entry` where docstatus = 1 and employee in %(ids)s
+            and from_date <= %(t)s and to_date >= %(f)s
+        group by employee, leave_type""", q, as_dict=True)
+    pending = frappe.db.sql("""select employee, leave_type, sum(total_leave_days) days from `tabLeave Application`
+        where docstatus = 0 and status = 'Open' and employee in %(ids)s and from_date <= %(t)s and to_date >= %(f)s
+        group by employee, leave_type""", q, as_dict=True)
+    cells: dict = {}
+    for r in ledger:
+        cells.setdefault(r.employee, {})[r.leave_type] = {k: flt(r[k]) for k in ("allocated", "carried", "taken", "encashed", "expired", "balance")}
+    for r in pending:
+        cells.setdefault(r.employee, {}).setdefault(r.leave_type, {"allocated": 0, "carried": 0, "taken": 0, "encashed": 0, "expired": 0, "balance": 0})["pending"] = flt(r.days)
+    used_types = {lt for c in cells.values() for lt in c}
+    leave_types = [lt for lt in frappe.get_all("Leave Type", fields=["name", "is_lwp", "is_ppl", "fraction_of_daily_salary_per_leave"], order_by="name")
+        if lt.name in used_types]
+    # policy order first (Annual, Casual, Sick), then the rest
+    order = {"Annual Leave": 0, "Casual Leave": 1, "Sick Leave": 2}
+    leave_types.sort(key=lambda lt: (order.get(lt.name, 9), lt.name))
+    totals: dict = {}
+    for e in emps:
+        e.cells = cells.get(e.employee, {})
+        e.date_of_joining = str(e.date_of_joining) if e.date_of_joining else None
+        for lt, c in e.cells.items():
+            t = totals.setdefault(lt, {"allocated": 0, "carried": 0, "taken": 0, "encashed": 0, "expired": 0, "balance": 0, "pending": 0, "employees": 0})
+            for k in ("allocated", "carried", "taken", "encashed", "expired", "balance", "pending"):
+                t[k] += flt(c.get(k))
+            t["employees"] += 1
+    policies = frappe.get_all("Leave Policy", filters={"docstatus": 1}, fields=["name", "title"])
+    return {"periods": periods, "leave_period": lp, "leave_types": leave_types, "rows": emps, "totals": totals, "policies": policies,
+            "without_policy": sum(1 for e in emps if not e.leave_policy)}
+
+
+# ----------------------------------------------------------------------------- organisation tree
+@frappe.whitelist()
+def org_tree(company=None):
+    """Company → leadership → employee groups → departments → staff by grade, for the organisation chart.
+    A department's head is its highest-graded member (G-1 before G-2 …); leadership is the C-level and managers
+    outside a department head role. Built from grades and groups (baogee_textile.org_setup), not from Reports To."""
+    _check("Employee")
+    import re
+
+    cond, p = _where("e", company)
+    emps = frappe.db.sql(f"""select e.name employee, e.employee_name, e.designation, e.grade, e.department, e.image, e.gender,
+            e.employment_type, e.date_of_joining, e.reports_to
+        from tabEmployee e where e.status = 'Active' {cond} order by e.grade, e.employee_name""", p, as_dict=True)
+    grade_rank = lambda g: int(m.group(1)) if (m := re.match(r"G-(\d+)", g or "")) else 99  # noqa: E731
+    member_of = dict(frappe.db.sql("""select gt.employee, gt.parent from `tabEmployee Group Table` gt
+        where gt.parenttype = 'Employee Group'"""))
+    leaders = [e for e in emps if re.search(r"CHIEF|GENERAL MANAGER|^MANAGER$|PURCH\w* MANAGER|^TAX MANAGER$", (e.designation or "").upper())]
+    leader_ids = {e.employee for e in leaders}
+    leaders.sort(key=lambda e: (0 if "CHIEF" in (e.designation or "").upper() else 1 if "GENERAL MANAGER" in (e.designation or "").upper() else 2, e.employee_name))
+
+    depts: dict = {}
+    for e in emps:
+        d = e.department or ""
+        depts.setdefault(d, []).append(e)
+    groups: dict = {}
+    for d, people in depts.items():
+        people.sort(key=lambda e: (grade_rank(e.grade), e.employee_name))
+        head = next((e for e in people if e.employee not in leader_ids), people[0])
+        by_grade: dict = {}
+        for e in people:
+            by_grade[e.grade or "No grade"] = by_grade.get(e.grade or "No grade", 0) + 1
+        grp_votes: dict = {}
+        for e in people:
+            g = member_of.get(e.employee) or "Not in a group"
+            grp_votes[g] = grp_votes.get(g, 0) + 1
+        grp = max(grp_votes, key=grp_votes.get)
+        groups.setdefault(grp, []).append({
+            "department": d, "label": re.sub(r" - [^-]+$", "", d) if d else "No department", "head": head,
+            "count": len(people), "by_grade": by_grade, "members": people,
+        })
+    out = []
+    for g, ds in groups.items():
+        ds.sort(key=lambda x: -x["count"])
+        heads = sorted((x["head"] for x in ds), key=lambda e: (grade_rank(e.grade), e.employee_name))
+        out.append({"group": g, "count": sum(x["count"] for x in ds), "departments": ds, "lead": heads[0] if heads else None})
+    out.sort(key=lambda x: (x["group"] == "Not in a group", -x["count"]))
+    grades = {}
+    for e in emps:
+        grades[e.grade or "No grade"] = grades.get(e.grade or "No grade", 0) + 1
+    return {"company": company or frappe.db.get_value("Company", {}, "name"), "total": len(emps), "leaders": leaders, "groups": out,
+            "grades": dict(sorted(grades.items())), "with_manager": sum(1 for e in emps if e.reports_to)}

@@ -1,0 +1,37 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+{%- set emp = frappe.db.get_value("Employee", doc.employee, ["date_of_joining", "bank_name", "bank_ac_no", "attendance_device_id"], as_dict=True) or {} -%}
+{%- set earn = (doc.earnings or []) | selectattr("statistical_component", "ne", 1) | list -%}
+{%- set ded = (doc.deductions or []) | selectattr("statistical_component", "ne", 1) | list -%}
+<div class="bgt">
+{{ head("Payslip — " ~ frappe.utils.formatdate(doc.end_date, "MMMM yyyy"), doc.name, doc.posting_date) }}
+<table class="facts"><colgroup><col style="width:17%"><col style="width:36%"><col style="width:17%"><col style="width:30%"></colgroup><tr>
+  <td class="k" style="width:auto">Employee</td><td><b>{{ title(doc.employee_name) }}</b><br><span class="muted">{{ doc.employee }}</span></td>
+  <td class="k" style="width:auto">Period</td><td>{{ d(doc.start_date) }} – {{ d(doc.end_date) }}</td>
+</tr><tr>
+  <td class="k" style="width:auto">Designation</td><td>{{ title(doc.designation) }}</td>
+  <td class="k" style="width:auto">Department</td><td>{{ dept(doc.department) }}</td>
+</tr><tr>
+  <td class="k" style="width:auto">Paid / working days</td><td>{{ "%g" % (doc.payment_days or 0) }} / {{ "%g" % (doc.total_working_days or 0) }}</td>
+  <td class="k" style="width:auto">Absent / LWP</td><td>{{ "%g" % (doc.absent_days or 0) }} / {{ "%g" % (doc.leave_without_pay or 0) }}</td>
+</tr></table>
+<table><tr>
+  <td style="width:50%;vertical-align:top;padding-right:6px"><table class="grid"><thead><tr><th>Earnings</th><th class="r">Amount</th></tr></thead><tbody>
+    {% for r in earn %}<tr><td>{{ r.salary_component }}</td><td class="r">{{ money(r.amount, doc.currency) }}</td></tr>{% endfor %}
+    </tbody><tfoot><tr><td>Gross pay</td><td class="r">{{ money(doc.gross_pay, doc.currency) }}</td></tr></tfoot></table></td>
+  <td style="width:50%;vertical-align:top;padding-left:6px"><table class="grid"><thead><tr><th>Deductions</th><th class="r">Amount</th></tr></thead><tbody>
+    {% for r in ded %}<tr><td>{{ r.salary_component }}</td><td class="r">{{ money(r.amount, doc.currency) }}</td></tr>{% else %}<tr><td class="muted">No deductions</td><td></td></tr>{% endfor %}
+    </tbody><tfoot><tr><td>Total deductions</td><td class="r">{{ money(doc.total_deduction, doc.currency) }}</td></tr></tfoot></table></td>
+</tr></table>
+<div class="band"><table><tr>
+  <td><div class="muted">NET PAY</div><div class="big">{{ money(doc.rounded_total or doc.net_pay, doc.currency) }}</div></td>
+  <td style="text-align:right;font-size:9pt;color:#475569">{{ doc.total_in_words or "" }}</td>
+</tr></table></div>
+{%- set acc = doc.get("accrued_benefits") or [] -%}
+{% if acc %}<table class="grid" style="width:60%;margin-top:4px"><thead><tr><th>Benefits accrued this period (not paid in cash)</th><th class="r" style="text-align:right">Amount</th></tr></thead><tbody>
+{% for r in acc %}<tr><td>{{ r.salary_component }}</td><td class="r">{{ money(r.amount, doc.currency) }}</td></tr>{% endfor %}</tbody></table>
+<p class="muted">Medical is paid against bills through a benefit claim; fuel is paid with the last payroll of the year.</p>{% endif %}
+{% if emp.bank_name or doc.bank_name %}<p class="muted">Paid to {{ doc.bank_name or emp.bank_name }}{% if doc.bank_account_no or emp.bank_ac_no %} — A/c {{ doc.bank_account_no or emp.bank_ac_no }}{% endif %}</p>{% endif %}
+{{ sign("Employee", title(doc.employee_name), None, None, "Accounts", "Payroll") }}
+{{ foot("This payslip is computer generated. Report any discrepancy to HR within 7 days.") }}
+</div>

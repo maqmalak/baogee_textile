@@ -1,0 +1,36 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, money, title, dept with context %}
+{{ styles() }}
+<style>.bgt .grid td, .bgt .grid th { font-size: 8pt; padding: 4px 5px; } .bgt .grid .r { text-align: right; white-space: nowrap; } .bgt .band .big { font-size: 13pt; }</style>
+{%- macro n(v) %}{{ "{:,.0f}".format(v) if v else "–" }}{% endmacro -%}
+<div class="bgt">
+{{ head("HR Annual Summary — " ~ year, "HRS/" ~ year, end_date, company) }}
+<table><tr>
+ <td style="width:25%;padding-right:6px"><div class="band"><div class="muted">ACTIVE STAFF</div><div class="big">{{ s.headcount }}</div><div class="muted">+{{ s.joined }} joined &middot; {{ s.left }} left</div></div></td>
+ <td style="width:25%;padding-right:6px"><div class="band"><div class="muted">ATTENDANCE RATE</div><div class="big">{{ s.year.rate }}%</div><div class="muted">{{ n(s.year.a) }} absent days</div></div></td>
+ <td style="width:25%;padding-right:6px"><div class="band"><div class="muted">NET PAYROLL</div><div class="big">{{ money(s.year.net) }}</div><div class="muted">{{ n(s.year.slips) }} slips</div></div></td>
+ <td style="width:25%"><div class="band"><div class="muted">INCOME TAX</div><div class="big">{{ money(s.year.tax) }}</div><div class="muted">withheld u/s 149</div></div></td>
+</tr></table>
+<p class="subject"><span>Month by month</span></p>
+<table class="grid"><thead><tr><th>Month</th><th class="r">Staff paid</th><th class="r">Gross</th><th class="r">Income tax</th><th class="r">Deductions</th><th class="r">Net pay</th><th class="r">Present</th><th class="r">Absent</th><th class="r">Leave</th><th class="r">Rate</th></tr></thead><tbody>
+{% for m in s.months %}<tr><td>{{ m.month }}</td><td class="r">{{ m.staff or "–" }}</td><td class="r">{{ n(m.gross) }}</td><td class="r">{{ n(m.tax) }}</td><td class="r">{{ n(m.ded) }}</td><td class="r"><b>{{ n(m.net) }}</b></td>
+<td class="r">{{ n(m.p) }}</td><td class="r">{{ n(m.a) }}</td><td class="r">{{ n(m.l) }}</td><td class="r">{{ m.rate }}%</td></tr>{% endfor %}</tbody>
+<tfoot><tr><td>{{ year }}</td><td></td><td class="r">{{ n(s.year.gross) }}</td><td class="r">{{ n(s.year.tax) }}</td><td class="r">{{ n(s.year.ded) }}</td><td class="r">{{ n(s.year.net) }}</td><td class="r">{{ n(s.year.p) }}</td><td class="r">{{ n(s.year.a) }}</td><td class="r">{{ n(s.year.l) }}</td><td class="r">{{ s.year.rate }}%</td></tr></tfoot></table>
+<table><tr><td style="width:55%;vertical-align:top;padding-right:8px">
+ <p class="subject" style="margin-top:14px"><span>Payroll by department</span></p>
+ <table class="grid"><thead><tr><th>Department</th><th class="r">Staff</th><th class="r">Net pay</th></tr></thead><tbody>
+ {% for d in s.depts[:18] %}<tr><td>{{ dept(d.department) or "No department" }}</td><td class="r">{{ d.staff }}</td><td class="r">{{ n(d.net) }}</td></tr>{% endfor %}
+ {% if s.depts | length > 18 %}<tr><td class="muted" colspan="3">… {{ s.depts | length - 18 }} more in the Department Payroll report</td></tr>{% endif %}</tbody></table>
+</td><td style="width:45%;vertical-align:top;padding-left:8px">
+ <p class="subject" style="margin-top:14px"><span>Leave taken</span></p>
+ <table class="grid"><thead><tr><th>Leave type</th><th class="r">Applications</th><th class="r">Days</th></tr></thead><tbody>
+ {% for k, c, v in s.leave %}<tr><td>{{ k }}</td><td class="r">{{ c }}</td><td class="r">{{ "%g" % v }}</td></tr>{% else %}<tr><td class="muted" colspan="3">None</td></tr>{% endfor %}</tbody></table>
+ <p class="subject" style="margin-top:14px"><span>Flexible benefits</span></p>
+ <table class="grid"><thead><tr><th>Benefit</th><th class="r">Staff</th><th class="r">Accrued</th><th class="r">Paid</th></tr></thead><tbody>
+ {% for k, acc, paid, c in s.benefits %}<tr><td>{{ k }}</td><td class="r">{{ c }}</td><td class="r">{{ n(acc) }}</td><td class="r">{{ n(paid) }}</td></tr>{% else %}<tr><td class="muted" colspan="4">None</td></tr>{% endfor %}</tbody></table>
+ <p class="subject" style="margin-top:14px"><span>Gratuity</span></p>
+ <table class="grid"><thead><tr><th>Employee</th><th class="r">Years</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>
+ {% for g in s.gratuity %}<tr><td>{{ title(g.employee_name) }}</td><td class="r">{{ "%g" % (g.current_work_experience or 0) }}</td><td class="r">{{ n(g.amount) }}</td><td>{{ g.status }}</td></tr>{% else %}<tr><td class="muted" colspan="4">None</td></tr>{% endfor %}</tbody></table>
+</td></tr></table>
+{{ sign("Prepared by", "HR Officer", None, None, "Reviewed by", "HR Manager") }}
+{{ foot() }}
+</div>

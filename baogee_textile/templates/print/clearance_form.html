@@ -1,0 +1,19 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<div class="bgt">
+{{ head("Employee Clearance Form", doc.name, doc.boarding_begins_on) }}
+<table class="facts">
+  {{ fact("Employee", title(doc.employee_name) ~ " (" ~ doc.employee ~ ")") }}
+  {{ fact("Designation", title(doc.designation)) }}
+  {{ fact("Department", dept(doc.department)) }}
+  {{ fact("Resignation date", d(doc.resignation_letter_date) if doc.resignation_letter_date else None) }}
+  {{ fact("Clearance starts", d(doc.boarding_begins_on)) }}
+</table>
+<table class="grid"><thead><tr><th style="width:5%">#</th><th>Clearance item</th><th style="width:18%">Responsible</th><th style="width:16%">Status</th><th style="width:18%">Signature</th></tr></thead><tbody>
+{% for a in doc.activities or [] %}<tr><td>{{ loop.index }}</td><td>{{ a.activity_name }}</td><td>{{ a.role or a.user or "" }}</td>
+<td>{% if a.task and frappe.db.get_value("Task", a.task, "status") in ("Completed", "Closed") %}<span class="pill ok">Cleared</span>{% else %}<span class="pill wait">Pending</span>{% endif %}</td><td></td></tr>{% endfor %}
+{% if not doc.activities %}{% for x in ["Store / uniform & tools", "Accounts / loans & advances", "IT / user & equipment", "Security / card", "HR / final settlement"] %}<tr><td>{{ loop.index }}</td><td>{{ x }}</td><td></td><td></td><td></td></tr>{% endfor %}{% endif %}
+</tbody></table>
+{{ sign("Employee", title(doc.employee_name), "Department Head", "", "HR Manager", "Final clearance") }}
+{{ foot() }}
+</div>

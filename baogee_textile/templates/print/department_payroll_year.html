@@ -1,0 +1,14 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, money, dept with context %}
+{{ styles() }}
+<style>.bgt .grid td, .bgt .grid th { font-size: 7.4pt; padding: 4px 4px; text-align: right; white-space: nowrap; } .bgt .grid td.n, .bgt .grid th.n { text-align: left; } .bgt .grid .grand td { font-weight: 700; border-top: 1.5px solid #0f2a44; }</style>
+{%- macro n(v) %}{{ "{:,.0f}".format(v) if v else "" }}{% endmacro -%}
+<div class="bgt">
+{{ head("Department Payroll — " ~ year, "DP/" ~ year, end_date, company) }}
+<p class="muted">Net pay by department and month (both fortnights), sorted by the year's total. Staff = most employees paid in any month.</p>
+<table class="grid"><thead><tr><th class="n">Department</th><th>Staff</th>{% for m in active %}<th>{{ months[m-1] }}</th>{% endfor %}<th>Year</th><th>Share</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="n">{{ dept(r.department) or "No department" }}</td><td>{{ r.staff }}</td>{% for m in active %}<td>{{ n(r.m.get(m)) }}</td>{% endfor %}
+<td><b>{{ n(r.net) }}</b></td><td>{{ "%.1f" % (r.net / tot.net * 100 if tot.net else 0) }}%</td></tr>{% endfor %}
+<tr class="grand"><td class="n">Total</td><td></td>{% for m in active %}<td>{{ n(tot.get(m)) }}</td>{% endfor %}<td>{{ n(tot.net) }}</td><td>100%</td></tr></tbody></table>
+{{ sign("Prepared by", "Payroll Officer", None, None, "Approved by", "Director Finance") }}
+{{ foot() }}
+</div>

@@ -18,6 +18,10 @@ const HrReportPage = lazy(() => import("@/pages/Reports/HrReportPage"));
 const HrReportsHubPage = lazy(() => import("@/pages/Reports/HrReportPage").then((m) => ({ default: m.HrReportsHubPage })));
 const SalaryStructureFormPage = lazy(() => import("@/pages/Payroll/SalaryStructureFormPage"));
 const LeaveApplicationFormPage = lazy(() => import("@/pages/HR/LeaveApplicationFormPage"));
+const HrLettersPage = lazy(() => import("@/pages/HR/LettersPage"));
+const HrOrgChartPage = lazy(() => import("@/pages/HR/OrgChartPage"));
+const HrLeaveRegisterPage = lazy(() => import("@/pages/HR/LeaveRegisterPage"));
+const HrAnalyticsPage = lazy(() => import("@/pages/HR/HrAnalyticsPage"));
 const HrLeaveApplicationsPage = lazy(() => import("@/pages/HR/LeaveApplicationsPage").then((m) => ({ default: m.default })));
 const HrLeaveAllocationsPage = lazy(() => import("@/pages/HR/LeaveAllocationsPage").then((m) => ({ default: m.default })));
 const HrHolidayListsPage = lazy(() => import("@/pages/HR/HolidayListsPage").then((m) => ({ default: m.default })));
@@ -73,6 +77,7 @@ const HR_DOC_ROUTES: [string, import("@/pages/HR/HrDocPage").HrDocKey][] = [
   ["hr/holiday-list-assignments", "holidayListAssignments"],
   ["hr/employment-types", "employmentTypes"],
   ["hr/employee-grades", "employeeGrades"],
+  ["hr/employee-groups", "employeeGroups"],
   ["hr/promotions", "promotions"],
   ["hr/transfers", "transfers"],
   ["hr/separations", "separations"],
@@ -123,6 +128,10 @@ export function AppRoutes() {
         <Route path="hr/attendance" element={<Suspense fallback={<FullPageLoader />}><HrAttendancePage /></Suspense>} />
         <Route path="hr/attendance/:name" element={<Suspense fallback={<FullPageLoader />}><HrDocPage which="attendance" form /></Suspense>} />
         <Route path="hr/roster" element={<Suspense fallback={<FullPageLoader />}><HrRosterPage /></Suspense>} />
+        <Route path="hr/letters" element={<Suspense fallback={<FullPageLoader />}><HrLettersPage /></Suspense>} />
+        <Route path="hr/org-chart" element={<Suspense fallback={<FullPageLoader />}><HrOrgChartPage /></Suspense>} />
+        <Route path="hr/analytics" element={<Suspense fallback={<FullPageLoader />}><HrAnalyticsPage /></Suspense>} />
+        <Route path="hr/leave-register" element={<Suspense fallback={<FullPageLoader />}><HrLeaveRegisterPage /></Suspense>} />
         <Route path="hr/leave-applications" element={<Suspense fallback={<FullPageLoader />}><HrLeaveApplicationsPage /></Suspense>} />
         <Route path="hr/leave-applications/:name" element={<Suspense fallback={<FullPageLoader />}><LeaveApplicationFormPage /></Suspense>} />
         <Route path="hr/leave-allocations" element={<Suspense fallback={<FullPageLoader />}><HrLeaveAllocationsPage /></Suspense>} />

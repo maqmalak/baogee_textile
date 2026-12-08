@@ -1,0 +1,24 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<div class="bgt">
+{{ head("Joining Report", "JR/" ~ doc.name, doc.date_of_joining) }}
+<p>To,<br>The HR Manager<br>{{ doc.company }}</p>
+<div class="subject"><span>Subject: Joining report — {{ title(doc.designation) }}</span></div>
+<p>I, <b>{{ title(doc.employee_name) }}</b>, report for duty today as <b>{{ title(doc.designation) }}</b>{% if doc.department %} in the {{ dept(doc.department) }} department{% endif %} in accordance with my appointment, and I accept the company's rules and Standing Orders.</p>
+<table class="facts">
+  {{ fact("Employee ID", doc.name) }}
+  {{ fact("Father's name", title(doc.get("mm_father_name") or doc.get("father_name"))) }}
+  {{ fact("CNIC", doc.get("mm_cnic") or doc.get("cnic")) }}
+  {{ fact("Date of birth", d(doc.date_of_birth) if doc.date_of_birth else None) }}
+  {{ fact("Date of joining", d(doc.date_of_joining)) }}
+  {{ fact("Employment type", doc.employment_type) }}
+  {{ fact("Grade", doc.grade) }}
+  {{ fact("Shift", doc.default_shift) }}
+  {{ fact("Mobile", doc.cell_number) }}
+  {{ fact("Address", doc.current_address) }}
+  {{ fact("Emergency contact", ((doc.person_to_be_contacted or "") ~ " " ~ (doc.emergency_phone_number or "")) | trim) }}
+</table>
+<p><b>Documents received</b> (tick): &#9744; CNIC copy &nbsp; &#9744; Photographs &nbsp; &#9744; Educational certificates &nbsp; &#9744; Experience letters &nbsp; &#9744; Medical fitness &nbsp; &#9744; Bank details</p>
+{{ sign("Employee", title(doc.employee_name), "Department Head", dept(doc.department), "HR Manager", "Received") }}
+{{ foot() }}
+</div>

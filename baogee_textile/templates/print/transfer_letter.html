@@ -1,0 +1,14 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<div class="bgt">
+{{ head("Transfer Order", doc.name, doc.transfer_date) }}
+<div class="to"><div class="name">{{ title(doc.employee_name) }}</div><div class="muted">ID {{ doc.employee }}{% if doc.department %} &middot; {{ dept(doc.department) }}{% endif %}</div></div>
+<div class="subject"><span>Subject: Transfer</span></div>
+<p>You are hereby transferred with effect from <b>{{ d(doc.transfer_date) }}</b>{% if doc.new_company and doc.new_company != doc.company %} to <b>{{ doc.new_company }}</b>{% endif %} as detailed below. Please hand over your current duties and report to the new section on the effective date.</p>
+<table class="grid"><thead><tr><th>Particular</th><th>From</th><th>To</th></tr></thead><tbody>
+{% for r in doc.transfer_details or [] %}<tr><td>{{ r.property }}</td><td>{{ dept(r.current) if "Department" in r.property else r.current }}</td><td><b>{{ dept(r.new) if "Department" in r.property else r.new }}</b></td></tr>{% endfor %}
+</tbody></table>
+<p style="margin-top:12px">Your pay, leave balance and other terms remain unchanged{% if doc.reallocate_leaves %}; leave will be re-allocated in the new company{% endif %}.</p>
+{{ sign("Relieved by", "Current department head", "Received by", "New department head", "For " ~ doc.company, "HR Manager") }}
+{{ foot() }}
+</div>

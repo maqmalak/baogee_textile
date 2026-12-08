@@ -1,0 +1,21 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<style>
+ .bgt .att th, .bgt .att td { font-size: 6.4pt; padding: 2px 1px; text-align: center; border: 1px solid #e2e8f0; }
+ .bgt .att th { color: #0f2a44; font-weight: 700; } .bgt .att td.n { text-align: left; padding-left: 4px; white-space: nowrap; }
+ .bgt .att .we { background: none; color: #94a3b8; } .bgt .att .A { color: #b91c1c; font-weight: 700; } .bgt .att .L { color: #6d28d9; font-weight: 700; }
+ .bgt .att .H { color: #b45309; } .bgt .att .P { color: #166534; } .bgt .att thead { display: table-header-group; } .bgt .att tr { page-break-inside: avoid; }
+ .bgt .dept-row td { text-align: left; font-weight: 700; color: #0f2a44; border-bottom: 1.5px solid #0f2a44; padding-top: 6px; font-size: 7.5pt; }
+</style>
+<div class="bgt">
+{{ head("Attendance Register — " ~ period_label, "AR/" ~ period_key, end_date, company) }}
+<p class="muted">P present &middot; A absent &middot; L on leave &middot; H half day &middot; W work from home &middot; blank not marked &middot; grey day = holiday / weekly off. Totals: P = present + WFH + ½ half days.</p>
+<table class="att"><thead><tr><th style="width:150px">Employee</th>{% for d in days %}<th class="{{ 'we' if d.holiday else '' }}">{{ d.day }}<br>{{ d.dow }}</th>{% endfor %}<th>P</th><th>A</th><th>L</th></tr></thead><tbody>
+{% for g in groups %}<tr class="dept-row"><td colspan="{{ days | length + 4 }}">{{ dept(g.department) or "No department" }} &middot; {{ g.rows | length }}</td></tr>
+{% for r in g.rows %}<tr><td class="n">{{ title(r.employee_name)[:26] }} <span class="muted">{{ r.employee[-5:] }}</span></td>
+{% for d in days %}{% set s = r.days.get(d.date, "") %}<td class="{{ s }}{{ ' we' if d.holiday and not s else '' }}">{{ s }}</td>{% endfor %}
+<td><b>{{ "%g" % r.p }}</b></td><td>{{ r.a }}</td><td>{{ r.l }}</td></tr>{% endfor %}{% endfor %}
+</tbody></table>
+{{ sign("Time keeper", "Attendance", "Checked by", "HR Officer", "Approved by", "HR Manager") }}
+{{ foot() }}
+</div>

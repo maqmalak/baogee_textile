@@ -1,0 +1,18 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{%- set mr = "Ms." if doc.gender == "Female" else "Mr." -%}{%- set he = "she" if doc.gender == "Female" else "he" -%}{%- set his = "her" if doc.gender == "Female" else "his" -%}
+{{ styles() }}
+<div class="bgt">
+{{ head("Experience Certificate", "EXP/" ~ doc.name, frappe.utils.nowdate()) }}
+<p style="text-align:center;margin:18px 0 20px;font:700 12pt Georgia,serif;color:#0f2a44;letter-spacing:3px">TO WHOM IT MAY CONCERN</p>
+<p>This is to certify that <b>{{ mr }} {{ title(doc.employee_name) }}</b>{% if doc.get("mm_father_name") or doc.get("father_name") %}, {{ "daughter" if doc.gender == "Female" else "son" }} of {{ title(doc.get("mm_father_name") or doc.get("father_name")) }},{% endif %}{% if doc.get("mm_cnic") or doc.get("cnic") %} holding CNIC No. {{ doc.get("mm_cnic") or doc.get("cnic") }},{% endif %} has worked with <b>{{ doc.company }}</b> as <b>{{ title(doc.designation) }}</b>{% if doc.department %} in the {{ dept(doc.department) }} department{% endif %} from <b>{{ d(doc.date_of_joining) }}</b> {% if doc.relieving_date %}to <b>{{ d(doc.relieving_date) }}</b>{% else %}to date{% endif %}.</p>
+<p>During {{ his }} service {{ he }} was found hard-working, honest and punctual. {{ he | capitalize }} carried out {{ his }} duties to our full satisfaction{% if doc.relieving_date %} and left the company of {{ his }} own accord{% endif %}.</p>
+<p>We wish {{ "her" if doc.gender == "Female" else "him" }} every success in the future.</p>
+<table class="facts" style="width:70%">
+  {{ fact("Employee ID", doc.name) }}
+  {{ fact("Designation", title(doc.designation)) }}
+  {{ fact("Service", (frappe.utils.date_diff(doc.relieving_date or frappe.utils.nowdate(), doc.date_of_joining) // 365) ~ " year(s) " ~ ((frappe.utils.date_diff(doc.relieving_date or frappe.utils.nowdate(), doc.date_of_joining) % 365) // 30) ~ " month(s)") }}
+</table>
+<span class="stamp">HR DEPT<br>BAO GEE</span>
+{{ sign("", "", None, None, "For " ~ doc.company, "HR Manager") }}
+{{ foot("This certificate is issued on the request of the employee without any liability on the part of the company.") }}
+</div>

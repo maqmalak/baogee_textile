@@ -1,0 +1,20 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<div class="bgt">
+{{ head("Manpower Requisition", doc.name, doc.posting_date) }}
+{%- set st = {"Open & Approved": "ok", "Filled": "ok", "Pending": "wait", "On Hold": "wait"}.get(doc.status, "no") -%}
+<p style="text-align:right;margin-top:-6px"><span class="pill {{ st }}">{{ doc.status }}</span></p>
+<table class="facts">
+  {{ fact("Position", title(doc.designation)) }}
+  {{ fact("Department", dept(doc.department)) }}
+  {{ fact("Number of positions", doc.no_of_positions) }}
+  {{ fact("Expected compensation (monthly)", money(doc.expected_compensation)) }}
+  {{ fact("Required by", d(doc.expected_by)) }}
+  {{ fact("Requested by", (doc.requested_by_name or doc.requested_by) ~ ((" — " ~ title(doc.requested_by_designation)) if doc.requested_by_designation else "")) }}
+  {{ fact("Filled on", d(doc.completed_on) if doc.completed_on else None) }}
+</table>
+<p><b>Reason for the request</b></p><p>{{ clean(doc.reason_for_requesting) or "—" }}</p>
+<p><b>Job description</b></p><div>{{ doc.description or "" }}</div>
+{{ sign("Requested by", "Department Head", "Checked by", "HR Manager", "Approved by", "General Manager") }}
+{{ foot() }}
+</div>

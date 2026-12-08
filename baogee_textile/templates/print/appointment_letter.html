@@ -1,0 +1,20 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+{%- set offer = frappe.get_doc("Job Offer", doc.job_offer) if doc.job_offer and frappe.db.exists("Job Offer", doc.job_offer) else None -%}
+<div class="bgt">
+{{ head("Appointment Letter", doc.name, doc.letter_date or doc.appointment_date) }}
+<div class="to"><div class="name">{{ doc.applicant_name }}</div>{% if doc.address %}<div class="muted">{{ doc.address }}</div>{% endif %}</div>
+<div class="subject"><span>Subject: Appointment as {{ title(offer.designation if offer else "") }}</span></div>
+<table class="facts">
+  {{ fact("Designation", title(offer.designation) if offer else None) }}
+  {{ fact("Department", dept(offer.department) if offer else None) }}
+  {{ fact("Date of appointment", d(doc.appointment_date)) }}
+  {{ fact("Shift", doc.shift_type) }}
+  {{ fact("Timing", (frappe.utils.format_time(doc.start_time, "h:mm a") ~ " – " ~ frappe.utils.format_time(doc.end_time, "h:mm a")) if doc.start_time and doc.end_time else None) }}
+  {{ fact("Gross salary (monthly)", money(offer.gross or offer.base, offer.currency) if offer and (offer.gross or offer.base) else None) }}
+</table>
+<div>{{ clean(doc.letter_body) }}</div>
+<span class="stamp">HR DEPT<br>BAO GEE</span>
+{{ sign("Employee's acceptance", doc.applicant_name, None, None, "For " ~ doc.company, "HR Manager") }}
+{{ foot() }}
+</div>

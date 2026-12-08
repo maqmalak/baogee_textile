@@ -1,0 +1,23 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+{%- set st = {"Approved": "ok", "Open": "wait", "Rejected": "no", "Cancelled": "no"}.get(doc.status, "wait") -%}
+{%- set emp = frappe.db.get_value("Employee", doc.employee, ["designation", "department", "date_of_joining"], as_dict=True) or {} -%}
+<div class="bgt">
+{{ head("Leave Application", doc.name, doc.posting_date) }}
+<p style="text-align:right;margin-top:-6px"><span class="pill {{ st }}">{{ doc.status }}</span></p>
+<table class="facts">
+  {{ fact("Employee", title(doc.employee_name) ~ " (" ~ doc.employee ~ ")") }}
+  {{ fact("Designation", title(emp.designation)) }}
+  {{ fact("Department", dept(doc.department or emp.department)) }}
+  {{ fact("Leave type", doc.leave_type) }}
+  {{ fact("From", d(doc.from_date)) }}
+  {{ fact("To", d(doc.to_date)) }}
+  {{ fact("Days", (doc.total_leave_days | float | round(1) | string).replace(".0", "") ~ (" (half day on " ~ d(doc.half_day_date) ~ ")" if doc.half_day and doc.half_day_date else "")) }}
+  {{ fact("Balance before this leave", doc.leave_balance) }}
+  {{ fact("Reason", clean(doc.description)) }}
+  {{ fact("Approver", doc.leave_approver_name or doc.leave_approver) }}
+</table>
+<p class="muted">I undertake to resume duty on the next working day after the leave ends. Unapproved absence is treated as leave without pay.</p>
+{{ sign("Applicant", title(doc.employee_name), "Recommended by", "Department Head", "Approved by", "HR Manager") }}
+{{ foot() }}
+</div>

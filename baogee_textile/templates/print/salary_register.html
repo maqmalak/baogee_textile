@@ -1,0 +1,19 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+<style>.bgt .grid td, .bgt .grid th { font-size: 7.6pt; padding: 4px 5px; } .bgt .grid td.r, .bgt .grid th.r { text-align: right; white-space: nowrap; }</style>
+<div class="bgt">
+{{ head("Salary Register — " ~ period_label, "SR/" ~ period_key, end_date, company) }}
+<table class="facts" style="width:60%"><tr><td class="k">Slips</td><td>{{ rows | length }}</td><td class="k">Gross</td><td>{{ money(tot.gross) }}</td></tr>
+<tr><td class="k">Deductions</td><td>{{ money(tot.ded) }}</td><td class="k">Net pay</td><td><b>{{ money(tot.net) }}</b></td></tr></table>
+<table class="grid"><thead><tr><th>#</th><th>Employee</th><th>Department</th><th class="r">Days</th>
+{% for c in earn_cols %}<th class="r">{{ c }}</th>{% endfor %}<th class="r">Gross</th>{% for c in ded_cols %}<th class="r">{{ c }}</th>{% endfor %}<th class="r">Deduct.</th><th class="r">Net</th><th>Sign</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ loop.index }}</td><td><b>{{ title(r.employee_name) }}</b><br><span class="muted">{{ r.employee }}</span></td><td>{{ dept(r.department) }}</td>
+<td class="r">{{ "%g" % r.payment_days }}/{{ "%g" % r.total_working_days }}</td>
+{% for c in earn_cols %}<td class="r">{{ "{:,.0f}".format(r.e.get(c, 0)) if r.e.get(c) else "" }}</td>{% endfor %}<td class="r"><b>{{ "{:,.0f}".format(r.gross_pay) }}</b></td>
+{% for c in ded_cols %}<td class="r">{{ "{:,.0f}".format(r.dd.get(c, 0)) if r.dd.get(c) else "" }}</td>{% endfor %}<td class="r">{{ "{:,.0f}".format(r.total_deduction) }}</td>
+<td class="r"><b>{{ "{:,.0f}".format(r.net_pay) }}</b></td><td style="width:60px"></td></tr>{% endfor %}
+</tbody><tfoot><tr><td colspan="4">Total</td>{% for c in earn_cols %}<td class="r">{{ "{:,.0f}".format(tot.e.get(c, 0)) }}</td>{% endfor %}<td class="r">{{ "{:,.0f}".format(tot.gross) }}</td>
+{% for c in ded_cols %}<td class="r">{{ "{:,.0f}".format(tot.dd.get(c, 0)) }}</td>{% endfor %}<td class="r">{{ "{:,.0f}".format(tot.ded) }}</td><td class="r">{{ "{:,.0f}".format(tot.net) }}</td><td></td></tr></tfoot></table>
+{{ sign("Prepared by", "Payroll", "Checked by", "Accounts", "Approved by", "General Manager") }}
+{{ foot() }}
+</div>

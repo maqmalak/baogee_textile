@@ -15,6 +15,8 @@ interface PrintOptions {
 }
 
 const NO_LH = "__none__";
+/** The company's BGT letters draw their own header and footer, so they print without a letter head. */
+const ownHeader = (format: string) => format.startsWith("BGT ");
 const KEY = (doctype: string) => `print-prefs:${doctype}`;
 
 function loadPrefs(doctype: string): { format?: string; letterHead?: string } {
@@ -57,11 +59,13 @@ export function PrintDialog({ doctype, name, open, onClose }: { doctype: string;
   useEffect(() => {
     if (!data) return;
     const prefs = loadPrefs(doctype);
-    setFormat(prefs.format && data.formats.includes(prefs.format) ? prefs.format : data.default_format);
+    const f = prefs.format && data.formats.includes(prefs.format) ? prefs.format : data.default_format;
+    setFormat(f);
     setLetterHead(
-      prefs.letterHead && (prefs.letterHead === NO_LH || data.letter_heads.includes(prefs.letterHead))
-        ? prefs.letterHead
-        : data.default_letter_head ?? NO_LH,
+      ownHeader(f) ? NO_LH
+        : prefs.letterHead && (prefs.letterHead === NO_LH || data.letter_heads.includes(prefs.letterHead))
+          ? prefs.letterHead
+          : data.default_letter_head ?? NO_LH,
     );
   }, [data, doctype]);
 
@@ -78,7 +82,7 @@ export function PrintDialog({ doctype, name, open, onClose }: { doctype: string;
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex min-w-56 flex-1 flex-col gap-1">
               <label className="text-xs font-medium text-muted-foreground">Print format</label>
-              <Select value={format} onChange={(e) => setFormat(e.target.value)} disabled={!data} className="h-9 text-sm">
+              <Select value={format} onChange={(e) => { setFormat(e.target.value); if (ownHeader(e.target.value)) setLetterHead(NO_LH); }} disabled={!data} className="h-9 text-sm">
                 {data?.custom.length ? (
                   <optgroup label="Designed for this company">
                     {data.custom.map((f) => <option key={f} value={f}>{f}</option>)}

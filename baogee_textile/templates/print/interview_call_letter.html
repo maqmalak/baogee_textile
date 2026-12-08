@@ -1,0 +1,25 @@
+{% from "baogee_textile/templates/print/hr_macros.html" import styles, head, foot, sign, fact, money, d, title, dept, clean with context %}
+{{ styles() }}
+{%- set app = frappe.db.get_value("Job Applicant", doc.job_applicant, ["applicant_name", "email_id", "phone_number"], as_dict=True) or {} -%}
+{%- set opening = frappe.db.get_value("Job Opening", doc.job_opening, ["job_title", "company", "department"], as_dict=True) if doc.job_opening else None -%}
+<div class="bgt">
+{{ head("Interview Call Letter", doc.name, doc.creation, opening.company if opening else None) }}
+<div class="to"><div class="name">{{ app.applicant_name }}</div><div class="muted">{{ app.phone_number or "" }}{% if app.email_id %} &middot; {{ app.email_id }}{% endif %}</div></div>
+<div class="subject"><span>Subject: Interview for {{ opening.job_title if opening else title(doc.designation) }}</span></div>
+<p>Dear {{ (app.applicant_name or "Candidate").split(" ")[0] }},</p>
+<p>Thank you for your interest in joining us. You have been shortlisted and are invited for an interview as follows:</p>
+<div class="band"><table><tr>
+  <td><div class="muted">DATE</div><div class="big">{{ frappe.utils.formatdate(doc.scheduled_on, "EEEE, dd MMMM yyyy") }}</div></td>
+  <td style="text-align:right"><div class="muted">TIME</div><div class="big">{{ frappe.utils.format_time(doc.from_time, "h:mm a") }} – {{ frappe.utils.format_time(doc.to_time, "h:mm a") }}</div></td>
+</tr></table></div>
+<table class="facts">
+  {{ fact("Position", opening.job_title if opening else title(doc.designation)) }}
+  {{ fact("Interview round", doc.interview_type) }}
+  {{ fact("Venue", "HR Office, main gate — please report 15 minutes early") }}
+</table>
+<p><b>Please bring:</b></p>
+<ul><li>Original CNIC and one photocopy</li><li>Updated CV and two passport-size photographs</li><li>Educational and experience certificates (originals and copies)</li></ul>
+<p>Please confirm your attendance by phone or e-mail. If the time does not suit you, contact HR to arrange another slot.</p>
+{{ sign("", "", None, None, "HR Department", "Recruitment") }}
+{{ foot() }}
+</div>
