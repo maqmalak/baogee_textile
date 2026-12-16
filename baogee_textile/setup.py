@@ -31,6 +31,8 @@ def after_install():
 def after_migrate():
 	custom_fields.make_custom_fields()
 	loans.ensure_policy_defaults()
+	from baogee_textile.role_rights import apply as apply_role_rights
+	apply_role_rights()  # HR Manager: Data Import, advances / loans, attendance (import included)
 	from baogee_textile.letters import set_default_formats
 	set_default_formats()  # BGT letters as each doctype's default print format
 
