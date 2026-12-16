@@ -68,6 +68,8 @@ def _f(doctype, filters):
 
 
 def build():
+	from baogee_textile.insights_hr import query_reports
+	query_reports()  # the workspace links to these reports; they are plain Query Reports (no Insights needed)
 	for label, dt, fn, field, flt, dyn, color in CARDS:
 		d = frappe.get_doc("Number Card", label) if frappe.db.exists("Number Card", label) else frappe.new_doc("Number Card")
 		d.update({"label": label, "name": label, "type": "Document Type", "document_type": dt, "function": fn, "aggregate_function_based_on": field,

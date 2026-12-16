@@ -196,8 +196,8 @@ bench --site "$SITE" clear-cache
 step "Leave policies, desk analytics, Insights dashboards"
 run baogee_textile.leave_setup.setup_policies
 run baogee_textile.leave_setup.assign_policies
+if [ "$INSIGHTS" = "1" ]; then run baogee_textile.insights_hr.build; fi   # also creates the "Baogee …" query reports
 run baogee_textile.bi_dashboards.build
-if [ "$INSIGHTS" = "1" ]; then run baogee_textile.insights_hr.build; fi
 
 # ------------------------------------------------------------------------------------------------ 9. restart
 step "Restart and check"
