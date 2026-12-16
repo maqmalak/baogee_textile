@@ -26,6 +26,7 @@ mkdir -p "$OUT" && chmod 700 "$OUT"
 # the set just written: files newer than the moment this script started
 find "$DIR" -maxdepth 1 -type f -newermt "@$STAMP" -exec cp {} "$OUT"/ \;
 [ -n "$(ls "$OUT"/*-database.sql.gz 2>/dev/null)" ] || { echo "Backup files not found in $DIR"; exit 1; }
+bench version >"$OUT/versions.txt" 2>/dev/null || true   # production needs these versions (or newer) to restore the data
 chmod 600 "$OUT"/*
 
 echo
@@ -35,4 +36,5 @@ echo
 echo "Copy it to the server (only over SSH):"
 echo "    rsync -av --chmod=D700,F600 '$OUT/' $SERVER:~/$(basename "$OUT")/"
 echo "Then on the server:"
-echo "    RESTORE_DIR=~/$(basename "$OUT") SITE=<domain> LETSENCRYPT_EMAIL=you@yourdomain.com bash install-production.sh"
+echo "    site already live:  DATA_DIR=~/$(basename "$OUT") bash ~/frappe-bench/apps/baogee_textile/deploy/update-production.sh"
+echo "    new server:         RESTORE_DIR=~/$(basename "$OUT") SITE=<domain> LETSENCRYPT_EMAIL=you@yourdomain.com bash install-production.sh"

@@ -57,7 +57,21 @@ The script can be re-run; it pulls the latest pushed baogee_textile and biometri
 
 Passwords (MariaDB root, and this site's BAOGEE_ADMIN_PASSWORD) are generated on the server into `~/.frappe-install-secrets`.
 
-## Updating later
+## Updating the live site — `update-production.sh`
+
+On the server, as `maqmalak`:
+
+```bash
+cd ~/frappe-bench/apps/baogee_textile && git pull --ff-only && bash deploy/update-production.sh
+```
+
+It backs up the site, pulls baogee_textile and biometric_sync, builds the React apps, adds Frappe Insights (v2.2.14),
+migrates, assigns leave policies to every active employee, builds the desk workspace "HR & Payroll Analytics" and the
+four Insights dashboards, restarts and checks the site. The code needs Frappe 16.63+, ERPNext 16.62+ and HRMS 16.60+:
+on an older bench it stops and asks for `UPGRADE_CORE=1`, which updates those apps for **every site of the bench**
+(all are backed up and migrated). `DATA_DIR=~/baogee-data-<date>` (from `export-data.sh`) also replaces the live data.
+
+## Updating later (older notes)
 
 ```bash
 cd ~/frappe-bench/apps/baogee_textile/deploy && APT_UPGRADE=0 SITE=<domain> LETSENCRYPT_EMAIL=… bash install-production.sh
