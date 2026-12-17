@@ -177,6 +177,8 @@ def _query(title, sql):
 
 
 def build():
+	from baogee_textile.insights_fix import apply
+	apply()
 	frappe.db.set_single_value("Insights Settings", "setup_complete", 1)
 	s = {"queries": [], "charts": [], "dashboards": []}
 	built, errors = {}, []

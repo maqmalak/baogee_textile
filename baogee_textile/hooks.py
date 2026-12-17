@@ -46,3 +46,7 @@ doc_events = {
 scheduler_events = {
 	"hourly_long": ["baogee_textile.attendance.process"],
 }
+
+# Insights "Site DB" must not verify MariaDB's self-signed TLS certificate (see insights_fix.py)
+before_request = ["baogee_textile.insights_fix.apply"]
+before_job = ["baogee_textile.insights_fix.apply"]
